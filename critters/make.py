@@ -108,12 +108,16 @@ def extract(sheet: str) -> None:
 # Figures whose head reaches lower than the body plan says: figure -> rows of head.
 HEAD_ROWS: dict[int, int] = {}
 # Eyes drawn as pixels rather than holes: figure -> pixels, switched off for a blink.
-# 2 has one big eye in the middle of its swirly head.
-EYES = {2: {(5, 2), (6, 2), (5, 3), (6, 3)}}
+# 1 has one big eye in the middle of its swirly head.
+EYES = {1: {(5, 2), (6, 2), (5, 3), (6, 3)}}
+# Head pixels that sit on the shoulders, so they stay put when the head moves: figure -> pixels.
+# 3 has a point on each shoulder.
+STILL = {3: {(0, 6), (11, 6)}}
 
 
 class Figure:
-    def __init__(self, rows: list[str], head_rows: int | None = None, eyes: set | None = None):
+    def __init__(self, rows: list[str], head_rows: int | None = None, eyes: set | None = None,
+                 still: set | None = None):
         self.rows = rows
         self.h, self.w = len(rows), len(rows[0])
         self.head_rows = head_rows or self.h - 8
@@ -138,6 +142,7 @@ class Figure:
                 else:
                     (self.leg_l if x < cx else self.leg_r).add(p)
         # Eyes are holes, filled for a blink, unless given as pixels that go dark instead.
+        self.still = still or set()
         self.solid_eyes = bool(eyes)
         self.eyes = eyes or self._eyes()
         self.squash_row = self._squash_row()
@@ -207,7 +212,8 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
     for x, y in f.head:
         if blink and (x, y) in f.eyes:
             continue
-        put(x + head[0], y - lift + head[1] + row_shift(y))
+        hx, hy = (0, 0) if (x, y) in f.still else head
+        put(x + hx, y - lift + hy + row_shift(y))
     # A drawn eye (solid_eyes) just goes dark for a blink and turns with the head.
     if (blink or look) and not f.solid_eyes:
         for x, y in f.eyes:
@@ -433,7 +439,7 @@ STATES = {"idle": idle, "working": working, "blocked": blocked, "done": done}
 # ── output ───────────────────────────────────────────────────────────────────────────
 
 def figures() -> list[Figure]:
-    return [Figure(rows, HEAD_ROWS.get(n), EYES.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
+    return [Figure(rows, HEAD_ROWS.get(n), EYES.get(n), STILL.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
 
 
 def render() -> None:

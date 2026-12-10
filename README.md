@@ -12,7 +12,7 @@ Every session reports to one Inbox in Herdr's sidebar. There is no orchestrator 
 | `herdr-app/mods/inbox` | `~/.config/herdr-app/mods/inbox` | Sidebar mod that draws the inbox. A click jumps to the session's terminal, a chip opens its link. |
 | `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod. Each Claude agent is drawn as its space's critter, animated by state. |
 | `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, and the Claude tab icon. |
-| `critters/` | not installed | `figures.json` (the 19 figures as bitmaps), `make.py` (extracts and animates them), and `demo.py` with its `demo.gif`. |
+| `critters/` | not installed | `figures.json` (the 18 figures as bitmaps), `make.py` (extracts and animates them), and `demo.py` with its `demo.gif`. |
 | `herdr-app/layouts/inbox.json` | `~/.config/herdr-app/layouts/inbox.json` | Layout cloned from `main`: spaces and peon agents in the left sidebar, the inbox as a 340 px column on the right. |
 | `herdr-app/keys.json` | `~/.config/herdr-app/keys.json` | Key bindings. Adds `cmd-g` for lazygit on the right. |
 | `herdr-app/programs.json` | `~/.config/herdr-app/programs.json` | The sprite icon for `claude`. |
@@ -47,7 +47,7 @@ herdr-app shot /tmp/herdr.png                       # see the window
 
 ![critters](critters/demo.gif)
 
-There are 19 critters. To see them all, numbered, in every state, run `uv run critters/make.py preview <dir>` and open `<dir>/critters.gif`.
+There are 18 critters. To see them all, numbered, in every state, run `uv run critters/make.py preview <dir>` and open `<dir>/critters.gif`.
 Each critter moves in one of a few styles per state, picked by its number, so neighbours in the list move differently.
 
 | State | What it does |

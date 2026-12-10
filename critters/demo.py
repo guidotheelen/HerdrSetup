@@ -34,16 +34,16 @@ ALERT_BG, ALERT = (86, 34, 34), (240, 110, 100)
 
 # (state, critter, project, task, when)
 ROWS = [
-    ("blocked", 15, "checkout-api", "Run the database migration?", "2m"),
-    ("working", 5, "design-system", "Refactor button tokens", "<1m"),
-    ("working", 12, "mobile-app", "Fix iOS push notifications", "4m"),
-    ("working", 14, "data-pipeline", "Backfill March events", "12m"),
-    ("done", 18, "docs-site", "Write the onboarding guide", "1m"),
-    ("done", 13, "billing", "Invoice PDF export", "6m"),
-    ("idle", 11, "auth-service", "Rotate signing keys", "25m"),
-    ("idle", 16, "search", "Tune ranking weights", "1h"),
-    ("idle", 17, "infra", "Upgrade Postgres to 17", "3h"),
-    ("idle", 6, "analytics", "Weekly report queries", "5h"),
+    ("blocked", 14, "checkout-api", "Run the database migration?", "2m"),
+    ("working", 4, "design-system", "Refactor button tokens", "<1m"),
+    ("working", 11, "mobile-app", "Fix iOS push notifications", "4m"),
+    ("working", 13, "data-pipeline", "Backfill March events", "12m"),
+    ("done", 17, "docs-site", "Write the onboarding guide", "1m"),
+    ("done", 12, "billing", "Invoice PDF export", "6m"),
+    ("idle", 10, "auth-service", "Rotate signing keys", "25m"),
+    ("idle", 15, "search", "Tune ranking weights", "1h"),
+    ("idle", 16, "infra", "Upgrade Postgres to 17", "3h"),
+    ("idle", 5, "analytics", "Weekly report queries", "5h"),
     ("idle", 0, "website", "New pricing page", "9h"),
 ]
 FOCUSED = "design-system"
