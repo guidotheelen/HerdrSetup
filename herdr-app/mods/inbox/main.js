@@ -22,7 +22,7 @@ const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
 const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
 const UPDATES_SHOWN = 25;
 // A working Claude agent runs as its space's critter (see peon-agents and critters/make.py).
-const SPRITES = "sprite/critters/9b998bb4"; // set by critters/make.py render
+const SPRITES = "sprite/critters/47bc12b5"; // set by critters/make.py render
 const CRITTERS = 13;
 const hash = (s) => [...(s ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const critterOf = (space) => (shared("critters") ?? {})[space] ?? hash(space) % CRITTERS;

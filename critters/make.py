@@ -45,8 +45,8 @@ GOLD = (255, 209, 102, 255)
 MINT = (126, 232, 168, 255)
 SPARK_COLORS = (GOLD, MINT, GOLD, (255, 255, 255, 255))
 DUST_FADED = (139, 139, 152, 60)
-# Air flowing past a critter running at you: single specks drift out from behind its body
-# to the sides, speeding up. Angles in degrees, 0 = right, 180 = left.
+# Air flowing past a critter running at you: single specks drift in from the sides and
+# disappear behind its body, slowing as they recede. Angles in degrees, 0 = right, 180 = left.
 AIR = [(214, 226, 255, 75), (214, 226, 255, 40), (214, 226, 255, 20)]
 RAYS = [(18, 0), (-8, 5), (162, 3), (188, 6)]
 
@@ -298,8 +298,8 @@ def idle(f: Figure, seed: int) -> list[Image.Image]:
 
 
 def working(f: Figure, seed: int) -> list[Image.Image]:
-    """8 frames at 10 per second: running in place, arms pumping, dust at each footfall,
-    and air rushing out past it, toward us."""
+    """8 frames at 10 per second: running in place toward us, arms pumping, dust kicked
+    out at each footfall, and specks of air streaming in past it into the distance."""
     #        lift  left foot down  right foot down  arm_l arm_r
     steps = [(0, True, True, 0, 0),     # contact: both feet down
              (1, True, False, 1, 0),    # push off the left foot, right knee up, left arm swings
@@ -315,21 +315,31 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
         contact = lift == 0 and i in (0, 4)
         ox, oy = place(f, pose(f, lift=lift, plant_l=pl, plant_r=pr, arm_l=al, arm_r=ar,
                                squash=contact), img)
-        # Each footfall kicks up a puff either side that billows out, rises and fades over
-        # three frames, and a spray of specks under the feet.
-        for side, edge in ((-1, ox - 1), (1, ox + f.w)):
-            for dx, dy, color in PUFF[i % 4]:
-                dot(img, edge + side * dx, GROUND - dy, color)
-        # Under the feet the dust sprays out along the ground, so wide critters whose puffs
-        # fall off the canvas still kick some up.
-        spray = {0: (1, DUST), 1: (2, DUST_FAINT), 2: (3, DUST_FADED)}.get(i % 4)
-        if spray:
-            reach, color = spray
-            legs = sorted({x for x, _ in f.leg_l | f.leg_r}) or [f.w // 2]
-            dot(img, legs[0] + ox - reach, GROUND + 1, color); dot(img, legs[-1] + ox + reach, GROUND + 1, color)
-            if reach > 1:
-                dot(img, legs[0] + ox - reach + 1, GROUND + 1, DUST_FADED); dot(img, legs[-1] + ox + reach - 1, GROUND + 1, DUST_FADED)
-        # Air rushing out toward us, around the figure: never through its gaps.
+        # Each foot, as it lands, kicks up dust on its own side only: a puff that billows out
+        # along the ground and fades over three frames, and a spray of specks underneath.
+        # Flat on the ground, so it never stacks under a hanging arm like a longer arm.
+        legs = sorted({x for x, _ in f.leg_l | f.leg_r}) or [f.w // 2]
+        for side, edge, landed in ((-1, legs[0] + ox - 3, 7), (1, legs[-1] + ox + 3, 3)):
+            stage = (i - landed) % 8
+            if stage >= len(PUFF):
+                continue
+            for dx, dy, color in PUFF[stage]:
+                dot(img, edge + side * dx, GROUND - (dy >= 2 and dx >= 3), color)
+            # and one little speck on the inside of the landing foot
+            leg = f.leg_l if side < 0 else f.leg_r
+            if leg and stage < 3:
+                inner = (max(x for x, _ in leg) + 1 if side < 0 else min(x for x, _ in leg) - 1) + ox
+                dot(img, inner, GROUND, (DUST, DUST, DUST_FAINT)[stage])
+                if stage:  # it kicks a second speck up and inward
+                    dot(img, inner - side, GROUND - 1, (None, DUST, DUST_FAINT)[stage])
+            spray = {0: (1, DUST), 1: (2, DUST_FAINT), 2: (3, DUST_FADED)}.get(stage)
+            if spray:
+                reach, color = spray
+                foot = legs[0] + ox if side < 0 else legs[-1] + ox
+                dot(img, foot + side * reach, GROUND + 1, color)
+                if reach > 1:
+                    dot(img, foot + side * (reach - 1), GROUND + 1, DUST_FADED)
+        # Air streaming past it into the distance, around the figure: never through its gaps.
         rows = {}
         for y in range(CANVAS):
             body = [x for x in range(CANVAS) if img.getpixel((x, y)) == WHITE]
@@ -337,8 +347,8 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
         cx, cy = CANVAS / 2 - 0.5, GROUND - f.h * 0.6
         outside = lambda x, y: 0 <= y < CANVAS and not rows[y][0] <= x <= rows[y][1]
         for angle, phase in RAYS:
-            t = (i + phase + seed) % 8                     # 0..7: born behind, then out
-            r = 3 + 1.6 * t + 0.25 * t * t                 # accelerating outward
+            t = 7 - (i + phase + seed) % 8                 # 7..0: from the edge, in behind it
+            r = 3 + 1.6 * t + 0.25 * t * t                 # slowing as it recedes
             dx, dy = math.cos(math.radians(angle)), -math.sin(math.radians(angle))
             x, y = round(cx + dx * r), round(cy + dy * r)
             if outside(x, y):
