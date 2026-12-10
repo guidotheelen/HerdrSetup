@@ -30,12 +30,12 @@ HERE = Path(__file__).resolve().parent
 FIGURES = HERE / "figures.json"
 APP = HERE.parent / "herdr-app"
 SPRITES = APP / "sprite" / "critters"
-MODS = [APP / "mods" / "peon-agents" / "main.js", APP / "mods" / "inbox" / "main.js"]
+MODS = [APP / "mods" / "peon-agents" / "main.js"]
 
 CANVAS = 20
 GROUND = 18  # the row the feet stand on; row 19 is for dust
 SCALES = {"": 3, "s/": 2}
-FRAMES = {"idle": 60, "working": 8, "blocked": 12, "done": 32}  # keep in step with both mods
+FRAMES = {"idle": 60, "working": 8, "blocked": 12, "done": 32}  # keep in step with the peon-agents mod
 
 WHITE = (242, 242, 242, 255)
 DUST = (139, 139, 152, 255)
@@ -300,26 +300,27 @@ def idle(f: Figure, seed: int) -> list[Image.Image]:
 def working(f: Figure, seed: int) -> list[Image.Image]:
     """8 frames at 10 per second: running in place toward us, arms pumping, dust kicked
     out at each footfall, and specks of air streaming in past it into the distance."""
-    #        lift  left foot down  right foot down  arm_l arm_r
-    steps = [(0, True, True, 0, 0),     # contact: both feet down
-             (1, True, False, 1, 0),    # push off the left foot, right knee up, left arm swings
-             (1, True, False, 1, 0),
-             (0, True, True, 0, 0),
-             (0, True, True, 0, 0),
-             (1, False, True, 0, 1),
-             (1, False, True, 0, 1),
-             (0, True, True, 0, 0)]
+    # A stride each side: land, push off, knee high at the top with the opposite arm
+    # swinging up and the other down, then come back down onto that foot.
+    #        lift  left down  right down  arm_l arm_r  head
+    steps = [(0, True, True, 0, 0, (0, 0)),      # land on the left: squash
+             (1, True, False, -1, 1, (0, 0)),    # push off, right knee up, left arm up
+             (2, True, False, -1, 1, (-1, 0)),   # top of the stride, head over the left leg
+             (1, True, False, 0, 0, (0, 0)),     # coming down
+             (0, True, True, 0, 0, (0, 0)),      # land on the right: squash
+             (1, False, True, 1, -1, (0, 0)),
+             (2, False, True, 1, -1, (1, 0)),
+             (1, False, True, 0, 0, (0, 0))]
     frames = []
-    for i, (lift, pl, pr, al, ar) in enumerate(steps):
+    for i, (lift, pl, pr, al, ar, head) in enumerate(steps):
         img = Image.new("RGBA", (CANVAS, CANVAS))
-        contact = lift == 0 and i in (0, 4)
         ox, oy = place(f, pose(f, lift=lift, plant_l=pl, plant_r=pr, arm_l=al, arm_r=ar,
-                               squash=contact), img)
+                               head=head, squash=lift == 0), img)
         # Each foot, as it lands, kicks up dust on its own side only: a puff that billows out
         # along the ground and fades over three frames, and a spray of specks underneath.
         # Flat on the ground, so it never stacks under a hanging arm like a longer arm.
         legs = sorted({x for x, _ in f.leg_l | f.leg_r}) or [f.w // 2]
-        for side, edge, landed in ((-1, legs[0] + ox - 3, 7), (1, legs[-1] + ox + 3, 3)):
+        for side, edge, landed in ((-1, legs[0] + ox - 3, 0), (1, legs[-1] + ox + 3, 4)):
             stage = (i - landed) % 8
             if stage >= len(PUFF):
                 continue

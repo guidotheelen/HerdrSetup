@@ -58,6 +58,6 @@ Columns are the 13 critters; rows are idle, working, blocked and done.
 
 Each space gets its own critter, stored in Herdr's shared state under `critters`.
 To change the art or the moves, edit `critters/make.py`, then run `uv run critters/make.py render`.
-It writes the frames to a new `sprite/critters/<version>/` folder, points both mods at it and reloads them.
+It writes the frames to a new `sprite/critters/<version>/` folder, points the peon-agents mod at it and reloads it.
 Herdr caches images by path, so frames re-rendered under the old names would only show after a restart.
-If you change the frame counts, change `FRAMES` in both mods too.
+If you change the frame counts, change `FRAMES` in the peon-agents mod too.

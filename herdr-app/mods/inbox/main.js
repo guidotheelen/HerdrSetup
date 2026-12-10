@@ -6,7 +6,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
-import { agents, spaces, shared, terminals, focused, run, exec, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
+import { agents, spaces, terminals, focused, run, exec, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
 
 const ICONS = "mods/inbox";
 const KINDS = {
@@ -21,16 +21,6 @@ const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
 // a word or number (v0.1.113, PR.md) doesn't end it; clicking the card shows the rest.
 const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
 const UPDATES_SHOWN = 25;
-// A working Claude agent runs as its space's critter (see peon-agents and critters/make.py).
-const SPRITES = "sprite/critters/47bc12b5"; // set by critters/make.py render
-const CRITTERS = 13;
-const hash = (s) => [...(s ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-const critterOf = (space) => (shared("critters") ?? {})[space] ?? hash(space) % CRITTERS;
-// All 8 running frames stay mounted and only the current one shows: swapping one image's
-// path made it flash empty while the next file loaded.
-const running = (n, shown) => div().relative().w(20).h(20).flex_none()
-  .children(Array.from({ length: 8 }, (_, k) =>
-    image(`${SPRITES}/${String(n).padStart(2, "0")}/s/working-${k}.png`).absolute().top(0).left(0).w(20).h(20).opacity(k === shown ? 1 : 0)));
 
 // A short name for a link: "PR #3817", "work item 24955", "run 8812", else the host.
 const linkLabel = (url) => {
@@ -71,12 +61,12 @@ export default class Inbox extends View {
     });
     // Only the "5m ago" labels change with time.
     cx.timer.every(60000, (cx) => cx.notify());
-    // A working agent runs: advance its frame only while one is shown working.
-    this.frame = 0;
-    cx.timer.every(100, (cx) => {
-      const working = new Set(agents().filter((a) => a.status === "working").map((a) => a.address));
-      if (!this.messages.some((m) => working.has(m.terminal))) return;
-      this.frame++;
+    // Redraw when a session starts or stops working, for its spinner.
+    this.working = "";
+    cx.timer.every(1000, (cx) => {
+      const working = agents().filter((a) => a.status === "working").map((a) => a.address).sort().join();
+      if (working === this.working) return;
+      this.working = working;
       cx.notify();
     });
   }
@@ -172,9 +162,8 @@ export default class Inbox extends View {
       .child(h_flex().gap(7).items_center()
         .child(svg(`${ICONS}/${kindOf(m).icon}.svg`).size(14).flex_none().text_color(color))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
-        .when(agent?.status === "working", (el) => el.child(/claude/i.test(agent.program?.name ?? agent.app ?? "")
-          ? running(critterOf(agent.space), this.frame % 8)
-          : svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+        .when(agent?.status === "working", (el) => el.child(
+          svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
         .when(!hovered, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at))))
         .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).rounded(4).text_size(13).text_color(t.dim).cursor_pointer()
           .hover((s) => s.text_color(t.foreground).bg(t.raised))
