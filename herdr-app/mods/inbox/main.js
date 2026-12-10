@@ -5,15 +5,16 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, spaces, shared, terminals, focused, run, exec, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
+import * as fs from "fs/promises";
+import { agents, spaces, terminals, focused, run, exec, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
 
 const ICONS = "mods/inbox";
 const KINDS = {
-  question: { label: "Question", color: "blocked", needs: true },
-  review: { label: "Review", color: "accent", needs: true },
-  blocked: { label: "Blocked", color: "blocked", needs: true },
-  done: { label: "Done", color: "done", needs: false },
-  update: { label: "Update", color: "muted", needs: false },
+  question: { icon: "question", label: "Question", color: "blocked", needs: true },
+  review: { icon: "review", label: "Review", color: "accent", needs: true },
+  blocked: { icon: "blocked", label: "Blocked", color: "blocked", needs: true },
+  done: { icon: "done", label: "Done", color: "done", needs: false },
+  update: { icon: "update", label: "Update", color: "muted", needs: false },
 };
 const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
 const UPDATES_SHOWN = 25;
@@ -59,7 +60,8 @@ export default class Inbox extends View {
     // A working agent runs: advance its frame only while one is shown working.
     this.frame = 0;
     cx.timer.every(100, (cx) => {
-      if (!this.messages.some((m) => agents().find((a) => a.address === m.terminal)?.status === "working")) return;
+      const working = new Set(agents().filter((a) => a.status === "working").map((a) => a.address));
+      if (!this.messages.some((m) => working.has(m.terminal))) return;
       this.frame++;
       cx.notify();
     });
@@ -67,14 +69,14 @@ export default class Inbox extends View {
 
   async load() {
     try {
-      const r = await exec("sh", ["-c", 'for f in "$1"/*.json; do [ -f "$f" ] && { printf "%s\\n" "$f"; cat "$f"; printf "\\n\\036\\n"; }; done', "sh", this.dir]);
-      const out = [];
-      for (const chunk of r.stdout.split("\n\u001e\n")) {
-        const nl = chunk.indexOf("\n");
-        if (nl < 0) continue;
-        try { out.push({ ...JSON.parse(chunk.slice(nl + 1)), path: chunk.slice(0, nl).trim() }); } catch { /* half-written: next watch */ }
-      }
-      this.messages = out.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+      const names = (await fs.readdir(this.dir)).filter((n) => n.endsWith(".json"));
+      const read = await Promise.all(names.map(async (n) => {
+        const path = `${this.dir}/${n}`;
+        const text = await readTextFile(path).catch(() => null);
+        if (text === null) return null; // removed since the listing
+        try { return { ...JSON.parse(text), path }; } catch { return null; /* half-written: next watch */ }
+      }));
+      this.messages = read.filter(Boolean).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
       this.error = null;
     } catch (e) {
       this.error = String(e?.message ?? e);
@@ -153,7 +155,7 @@ export default class Inbox extends View {
       .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => { this.open(m, live); cx.notify(); })
       .child(h_flex().gap(7).items_center()
-        .child(svg(`${ICONS}/${KINDS[m.kind] ? m.kind : "update"}.svg`).size(14).flex_none().text_color(color))
+        .child(svg(`${ICONS}/${kindOf(m).icon}.svg`).size(14).flex_none().text_color(color))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .when(agent?.status === "working", (el) => el.child(/claude/i.test(agent.program?.name ?? agent.app ?? "")
           ? image(`sprite/working-${this.frame % 56}.png`).w(20).h(20).flex_none()

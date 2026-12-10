@@ -43,16 +43,16 @@ def git(cwd: str, *args: str) -> str:
 
 def where(cwd: str) -> dict:
     """Project (the main checkout's folder name), feature (the worktree's) and branch."""
-    top = git(cwd, "rev-parse", "--show-toplevel")
-    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    top, common = (git(cwd, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir").splitlines() + ["", ""])[:2]
     project = Path(common).parent.name if common.endswith("/.git") else Path(top or cwd).name
     feature = Path(top).name if top and Path(top).name != project else None
     return {"project": project, "feature": feature, "branch": git(cwd, "branch", "--show-current") or None}
 
 
-def write(message: dict, name: str | None = None) -> Path:
+def write(message: dict) -> Path:
+    """Saved as <id>.json."""
     INBOX.mkdir(parents=True, exist_ok=True)
-    path = INBOX / (name or f"{int(time.time() * 1000)}-{secrets.token_hex(3)}.json")
+    path = INBOX / f"{message['id']}.json"
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(message, indent=2, ensure_ascii=False))
     tmp.replace(path)  # readers see the old file or the new one, never half
@@ -69,9 +69,9 @@ def messages() -> list[tuple[Path, dict]]:
     return sorted(out, key=lambda x: x[1].get("at", ""), reverse=True)
 
 
-def base(kind: str, text: str, cwd: str) -> dict:
+def base(id_: str, kind: str, text: str, cwd: str) -> dict:
     return {
-        "id": None,
+        "id": id_,
         "at": now(),
         "kind": kind,
         "text": text,
@@ -86,17 +86,15 @@ def base(kind: str, text: str, cwd: str) -> dict:
 
 def cmd_post(a: argparse.Namespace) -> None:
     cwd = os.getcwd()
-    m = base(a.kind, a.text, cwd)
+    m = base(f"{int(time.time() * 1000)}-{secrets.token_hex(3)}", a.kind, a.text, cwd)
     m["links"] = a.link or []
     m["report"] = str(Path(a.report).resolve()) if a.report else None
     if a.feature:
         m["feature"] = a.feature
     if a.project:
         m["project"] = a.project
-    path = write(m)
-    m["id"] = path.stem
-    write(m, path.name)
-    print(path.stem)
+    write(m)
+    print(m["id"])
 
 
 def last_text(transcript: str) -> str:
@@ -127,36 +125,40 @@ def headline(text: str) -> str:
     return ""
 
 
+def read_hook() -> dict:
+    try:
+        return json.load(sys.stdin)
+    except Exception:
+        return {}
+
+
+def write_session(hook: dict, terminal: str, kind: str, text: str, **extra) -> None:
+    """The session's one message (session-<terminal>.json), replaced on every write."""
+    m = base(f"session-{terminal}", kind, text, hook.get("cwd") or os.getcwd())
+    m.update(extra, session=hook.get("session_id"))
+    write(m)
+
+
 def cmd_hook_stop(_a: argparse.Namespace) -> None:
     """One message per session, replaced each turn: the turn's first line, and its last
     question when it ends with one. Explicit posts are left alone."""
-    try:
-        hook = json.load(sys.stdin)
-    except Exception:
-        hook = {}
+    hook = read_hook()
     terminal = os.environ.get("HC_TERMINAL_ID")
     if not terminal or hook.get("stop_hook_active"):
         return
     text = hook.get("last_assistant_message") or last_text(hook.get("transcript_path", ""))
     if not text.strip():
         return
+    first = headline(text)
     last = [l.strip() for l in text.strip().splitlines() if l.strip()][-1]
     asks = last.endswith("?")
-    m = base("question" if asks else "update", headline(text), hook.get("cwd") or os.getcwd())
-    if asks and headline(last) != m["text"]:
-        m["detail"] = headline(last)
-    name = f"session-{terminal}.json"
-    m["id"] = Path(name).stem
-    m["session"] = hook.get("session_id")
-    write(m, name)
+    extra = {"detail": headline(last)} if asks and headline(last) != first else {}
+    write_session(hook, terminal, "question" if asks else "update", first, **extra)
 
 
 def cmd_hook_notify(_a: argparse.Namespace) -> None:
     """Claude Code Notification hook: the session waits for a permission or an answer."""
-    try:
-        hook = json.load(sys.stdin)
-    except Exception:
-        hook = {}
+    hook = read_hook()
     terminal = os.environ.get("HC_TERMINAL_ID")
     text = (hook.get("message") or "").strip()
     if not terminal or not text:
@@ -164,11 +166,7 @@ def cmd_hook_notify(_a: argparse.Namespace) -> None:
     # Claude's idle reminder: the Stop hook's headline already says what it waits for.
     if "waiting for your input" in text.lower():
         return
-    m = base("blocked", text[:160], hook.get("cwd") or os.getcwd())
-    name = f"session-{terminal}.json"
-    m["id"] = Path(name).stem
-    m["session"] = hook.get("session_id")
-    write(m, name)
+    write_session(hook, terminal, "blocked", text[:160])
 
 
 def find(id_: str) -> Path:
@@ -189,7 +187,8 @@ def cmd_read(a: argparse.Namespace) -> None:
     p = find(a.id)
     m = json.loads(p.read_text())
     m["read"] = True
-    write(m, p.name)
+    m["id"] = p.stem
+    write(m)
 
 
 def cmd_rm(a: argparse.Namespace) -> None:

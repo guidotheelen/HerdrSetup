@@ -39,7 +39,7 @@ case "$cmd" in
     ;;
   done)
     name=${1:?usage: feature done <name>}
-    git -C "$main" branch --merged | grep -qx "  feat/$name" || { echo "feat/$name is not merged into $(git -C "$main" branch --show-current); not removing" >&2; exit 1; }
+    git -C "$main" merge-base --is-ancestor "feat/$name" HEAD || { echo "feat/$name is not merged into $(git -C "$main" branch --show-current); not removing" >&2; exit 1; }
     git -C "$main" worktree remove "$trees/$name"
     git -C "$main" branch -d "feat/$name"
     echo "$name removed"

@@ -40,8 +40,7 @@ link herdr-core/templates          "$HOME/.config/herdr-core/templates"
 link herdr/config.toml             "$HOME/.config/herdr/config.toml"
 
 # Mods per file: Herdr writes gpui-kit.d.ts into each mod folder itself.
-for mod in inbox peon-agents; do
-  for f in "$repo/herdr-app/mods/$mod"/*; do
-    link "herdr-app/mods/$mod/$(basename "$f")" "$app/mods/$mod/$(basename "$f")"
-  done
+for f in "$repo"/herdr-app/mods/*/*; do
+  rel=${f#"$repo"/}
+  link "$rel" "$app/${rel#herdr-app/}"
 done
