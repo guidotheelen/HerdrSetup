@@ -6,7 +6,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
-import { agents, spaces, terminals, focused, run, exec, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
+import { agents, spaces, shared, terminals, focused, run, exec, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
 
 const ICONS = "mods/inbox";
 const KINDS = {
@@ -18,6 +18,16 @@ const KINDS = {
 };
 const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
 const UPDATES_SHOWN = 25;
+// A working Claude agent runs as its space's critter (see peon-agents and critters/make.py).
+const SPRITES = "sprite/critters/8ef0c424"; // set by critters/make.py render
+const CRITTERS = 13;
+const hash = (s) => [...(s ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const critterOf = (space) => (shared("critters") ?? {})[space] ?? hash(space) % CRITTERS;
+// All 8 running frames stay mounted and only the current one shows: swapping one image's
+// path made it flash empty while the next file loaded.
+const running = (n, shown) => div().relative().w(20).h(20).flex_none()
+  .children(Array.from({ length: 8 }, (_, k) =>
+    image(`${SPRITES}/${String(n).padStart(2, "0")}/s/working-${k}.png`).absolute().top(0).left(0).w(20).h(20).opacity(k === shown ? 1 : 0)));
 
 // A short name for a link: "PR #3817", "work item 24955", "run 8812", else the host.
 const linkLabel = (url) => {
@@ -158,7 +168,7 @@ export default class Inbox extends View {
         .child(svg(`${ICONS}/${kindOf(m).icon}.svg`).size(14).flex_none().text_color(color))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .when(agent?.status === "working", (el) => el.child(/claude/i.test(agent.program?.name ?? agent.app ?? "")
-          ? image(`sprite/working-${this.frame % 56}.png`).w(20).h(20).flex_none()
+          ? running(critterOf(agent.space), this.frame % 8)
           : svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
         .when(m.terminal && !live, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("ended")))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at)))

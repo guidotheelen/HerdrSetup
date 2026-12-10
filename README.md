@@ -10,8 +10,9 @@ Every session reports to one Inbox in Herdr's sidebar. There is no orchestrator 
 | `bin/feature` | `~/.local/bin/feature` | `feature start <name> "<task>"` makes worktree `../<repo>-worktrees/<name>` on `feat/<name>` and opens a Herdr space with Claude in it. `feature ls`, `feature done <name>`. |
 | `bin/inbox` | `~/.local/bin/inbox` | Messages as JSON files in `~/.herdr/inbox/`. `inbox post`, `ls`, `read`, `rm`, `prune`, plus the Claude Code `hook-stop` and `hook-notify` hooks. |
 | `herdr-app/mods/inbox` | `~/.config/herdr-app/mods/inbox` | Sidebar mod that draws the inbox. A click jumps to the session's terminal, a chip opens its link. |
-| `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod, with an animated white sprite per Claude agent. |
-| `herdr-app/sprite` | `~/.config/herdr-app/sprite` | Sprite frames (idle, working, blocked, done) and the Claude icon. |
+| `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod. Each Claude agent is drawn as its space's critter, animated by state. |
+| `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, and the Claude tab icon. |
+| `critters/` | not installed | `figures.json` (the 13 figures as bitmaps), `make.py` (extracts and animates them) and `preview.gif`. |
 | `herdr-app/layouts/inbox.json` | `~/.config/herdr-app/layouts/inbox.json` | Layout cloned from `main`: spaces and peon agents in the left sidebar, the inbox as a 340 px column on the right. |
 | `herdr-app/keys.json` | `~/.config/herdr-app/keys.json` | Key bindings. Adds `cmd-g` for lazygit on the right. |
 | `herdr-app/programs.json` | `~/.config/herdr-app/programs.json` | The sprite icon for `claude`. |
@@ -41,3 +42,22 @@ touch -h ~/.config/herdr-app/mods/inbox/main.js     # the file you changed
 herdr-app check ~/.config/herdr-app/mods/inbox      # mods only
 herdr-app shot /tmp/herdr.png                       # see the window
 ```
+
+## Critters
+
+![critters](critters/preview.gif)
+
+Columns are the 13 critters; rows are idle, working, blocked and done.
+
+| State | What it does |
+|---|---|
+| idle | blinks now and then, looks around (head and eyes turn) and shrugs; 60 frames at 5 a second |
+| working | runs in place, arms pumping, a puff of dust billowing out at each step; 8 frames at 10 a second |
+| blocked | hops with both arms waving and a red `!` blinking; 12 frames |
+| done | victory hop with arms up, eyes shut with joy, sparkles; 16 frames |
+
+Each space gets its own critter, stored in Herdr's shared state under `critters`.
+To change the art or the moves, edit `critters/make.py`, then run `uv run critters/make.py render`.
+It writes the frames to a new `sprite/critters/<version>/` folder, points both mods at it and reloads them.
+Herdr caches images by path, so frames re-rendered under the old names would only show after a restart.
+If you change the frame counts, change `FRAMES` in both mods too.

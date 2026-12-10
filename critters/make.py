@@ -1,0 +1,461 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow", "numpy"]
+# ///
+"""Critters: the pixel figures that stand for Claude agents in Herdr's sidebar.
+
+    uv run critters/make.py extract <sheet.png>   figures from a sheet on a pixel grid -> figures.json
+    uv run critters/make.py render                every state of every figure -> herdr-app/sprite/critters/<version>/
+    uv run critters/make.py preview <dir>         filmstrips and an animated contact sheet, to look at
+
+Every figure shares one body plan, which is what lets the parts move on their own:
+a head (floating above the body), curled arms either side, a torso, and two one-pixel legs.
+
+    rows 0 .. H-9      head            the arm/torso block starts 8 rows above the feet
+    rows H-8 .. H-3    arms + torso    torso = the 6-wide middle band, arms = what is left and right of it
+    rows H-2 .. H-1    legs            inside the torso band; anything outside it hangs off the arms
+
+Frames are drawn on a 20x20 canvas and saved at 3x (60 px, for 30 pt rows) and 2x
+(40 px, in s/, for 20 pt spots), so each art pixel lands on whole screen pixels on Retina.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+FIGURES = HERE / "figures.json"
+APP = HERE.parent / "herdr-app"
+SPRITES = APP / "sprite" / "critters"
+MODS = [APP / "mods" / "peon-agents" / "main.js", APP / "mods" / "inbox" / "main.js"]
+
+CANVAS = 20
+GROUND = 18  # the row the feet stand on; row 19 is for dust
+SCALES = {"": 3, "s/": 2}
+FRAMES = {"idle": 60, "working": 8, "blocked": 12, "done": 16}  # keep in step with both mods
+
+WHITE = (242, 242, 242, 255)
+DUST = (139, 139, 152, 255)
+DUST_FAINT = (139, 139, 152, 120)
+ALERT = (255, 95, 87, 255)
+GOLD = (255, 209, 102, 255)
+MINT = (126, 232, 168, 255)
+SPARK_COLORS = (GOLD, MINT, GOLD, (255, 255, 255, 255))
+DUST_FADED = (139, 139, 152, 60)
+# A dust puff in the four frames after a footfall: (outward, up, colour) from the figure's edge.
+PUFF = [
+    [(0, 0, DUST), (1, 0, DUST), (0, 1, DUST)],
+    [(1, 0, DUST), (2, 0, DUST_FAINT), (1, 1, DUST), (2, 1, DUST_FAINT), (1, 2, DUST_FAINT)],
+    [(2, 1, DUST_FAINT), (3, 1, DUST_FADED), (2, 2, DUST_FAINT), (3, 2, DUST_FADED)],
+    [(3, 2, DUST_FADED), (4, 3, DUST_FADED)],
+]
+
+
+# ── extract ──────────────────────────────────────────────────────────────────────────
+
+def extract(sheet: str) -> None:
+    """Find the pixel grid (pitch and offset where every cell is clearly dark or light),
+    read one value per cell, then cut the figures apart on empty rows and columns."""
+    import numpy as np
+
+    im = np.asarray(Image.open(sheet).convert("L")).astype(float)
+    h, w = im.shape
+
+    def cells(p, ox, oy):
+        xs = (ox + p / 2 + np.arange(int((w - ox) / p)) * p).astype(int)
+        ys = (oy + p / 2 + np.arange(int((h - oy) / p)) * p).astype(int)
+        return im[np.ix_(ys[ys < h], xs[xs < w])]
+
+    best = min(
+        ((np.mean(np.minimum(v := cells(p, ox, oy), 255 - v)), p, ox, oy)
+         for p in np.arange(4, 16, 0.01) for ox in np.arange(0, p, 1) for oy in np.arange(0, p, 1)),
+        key=lambda t: t[0])
+    grid = cells(*best[1:]) > 128
+    print(f"pitch {best[1]:.3f}, offset {best[2]},{best[3]}, grid {grid.shape[1]}x{grid.shape[0]}")
+
+    def spans(profile):
+        out, start = [], None
+        for i, v in enumerate(list(profile) + [0]):
+            if v and start is None:
+                start = i
+            elif not v and start is not None:
+                out.append([start, i])
+                start = None
+        return out
+
+    figures = []
+    for y0, y1 in spans(grid.sum(1)):
+        merged = []
+        for s in spans(grid[y0:y1].sum(0)):
+            # A figure may have an empty column inside it; figures are at most 16 wide.
+            if merged and s[0] - merged[-1][1] <= 1 and s[1] - merged[-1][0] <= 16:
+                merged[-1][1] = s[1]
+            else:
+                merged.append(s)
+        for x0, x1 in merged:
+            sub = grid[y0:y1, x0:x1]
+            rows = np.where(sub.any(1))[0]
+            sub = sub[rows.min():rows.max() + 1]
+            figures.append(["".join("#" if c else "." for c in r) for r in sub])
+    FIGURES.write_text(json.dumps(figures, indent=1))
+    print(f"{len(figures)} figures -> {FIGURES}")
+
+
+# ── anatomy ──────────────────────────────────────────────────────────────────────────
+
+# Figures whose head reaches lower than the body plan says: figure -> rows of head.
+# 2 has big ears that hang down beside its face to row 7.
+HEAD_ROWS = {2: 8}
+
+
+class Figure:
+    def __init__(self, rows: list[str], head_rows: int | None = None):
+        self.rows = rows
+        self.h, self.w = len(rows), len(rows[0])
+        self.head_rows = head_rows or self.h - 8
+        # the row the arms hang from (and swing up around)
+        self.shoulder = max(self.h - 7, self.head_rows)
+        # A head that reaches down to the shoulders carries the arms with it.
+        self.arms_on_head = self.head_rows > self.h - 8
+        cx = self.w // 2
+        band = range(cx - 3, cx + 3)
+        self.head, self.torso, self.arm_l, self.arm_r, self.leg_l, self.leg_r = (set() for _ in range(6))
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c != "#":
+                    continue
+                p = (x, y)
+                if y < self.head_rows:
+                    self.head.add(p)
+                elif x not in band:
+                    (self.arm_l if x < cx else self.arm_r).add(p)
+                elif y < self.h - 2:
+                    self.torso.add(p)
+                else:
+                    (self.leg_l if x < cx else self.leg_r).add(p)
+        self.eyes = self._eyes()
+        self.squash_row = self._squash_row()
+
+    def _eyes(self) -> set:
+        """Holes of at most 2 pixels enclosed by the head: filling them is a blink."""
+        h_rows = self.h - 8  # the face: eyes are never in hanging ears
+        inside = {(x, y) for y in range(h_rows) for x in range(self.w) if self.rows[y][x] != "#"}
+        outside, stack = set(), [p for p in inside if p[0] in (0, self.w - 1) or p[1] == 0]
+        while stack:
+            p = stack.pop()
+            if p in outside or p not in inside:
+                continue
+            outside.add(p)
+            x, y = p
+            stack += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+        holes, seen = set(), set()
+        for p in inside - outside:
+            if p in seen:
+                continue
+            comp, stack = set(), [p]
+            while stack:
+                q = stack.pop()
+                if q in comp or q not in inside or q in outside:
+                    continue
+                comp.add(q)
+                x, y = q
+                stack += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+            seen |= comp
+            if len(comp) <= 2 and all(y < h_rows - 1 for _, y in comp):
+                holes |= comp
+        return holes
+
+    def _squash_row(self) -> int | None:
+        """A torso row identical to the one below it: dropping it squashes the body
+        without breaking a line (resampling would)."""
+        for y in range(max(self.h - 7, self.head_rows), self.h - 3):
+            if self.rows[y] == self.rows[y + 1]:
+                return y
+        return None
+
+
+# ── poses ────────────────────────────────────────────────────────────────────────────
+
+def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=False,
+         plant_l=True, plant_r=True, stride=0, blink=False, squash=False, look=0) -> dict:
+    """Pixels of one pose, in figure coordinates with the feet on row f.h - 1.
+
+    lift      the whole body (not planted feet) rises this many rows
+    head      the head's own (dx, dy) on top of that
+    arm_*     an arm's dy; up_* swings it overhead (mirrored onto the shoulder)
+    plant_*   that foot stays on the ground and its leg stretches to reach it
+    stride    planted feet spread this far sideways (a step)
+    squash    drop one doubled torso row (landing)
+    look      the eyes move this many pixels sideways within the face
+    """
+    px = {}
+    drop = f.squash_row if squash and f.squash_row is not None else None
+
+    def row_shift(y):  # rows above a dropped row come down one
+        return 1 if drop is not None and y <= drop else 0
+
+    def put(x, y, color=WHITE):
+        px[(x, y)] = color
+
+    for x, y in f.head:
+        if blink and (x, y) in f.eyes:
+            continue
+        put(x + head[0], y - lift + head[1] + row_shift(y))
+    if blink or look:
+        for x, y in f.eyes:
+            put(x + head[0], y - lift + head[1] + row_shift(y))
+    if look and not blink:
+        for x, y in f.eyes:
+            px.pop((x + look + head[0], y - lift + head[1] + row_shift(y)), None)
+    for x, y in f.torso:
+        if y == drop:
+            continue
+        put(x, y - lift + row_shift(y))
+
+    shoulder = f.shoulder
+    carry = head if f.arms_on_head else (0, 0)
+    for arm, dy, up in ((f.arm_l, arm_l, up_l), (f.arm_r, arm_r, up_r)):
+        for x, y in arm:
+            if y == drop:
+                continue
+            if up:  # mirror the arm about the shoulder row: the curl points up
+                y = 2 * shoulder - y
+            put(x + carry[0], y - lift + dy + carry[1] + row_shift(y if not up else shoulder))
+
+    bottom = f.h - 1
+    for leg, planted, side in ((f.leg_l, plant_l, -1), (f.leg_r, plant_r, 1)):
+        if not leg:
+            continue
+        xs = sorted({x for x, _ in leg})
+        top = min(y for _, y in leg) - lift
+        if planted:
+            for x in xs:
+                for y in range(top, bottom + 1):
+                    put(x + (side * stride if y == bottom else 0), y)
+        else:
+            for x, y in leg:
+                put(x, y - lift)
+    return px
+
+
+def place(f: Figure, px: dict, img: Image.Image) -> tuple[int, int]:
+    """Draw a pose with its feet on the ground line; returns the figure's offset."""
+    ox, oy = (CANVAS - f.w) // 2, GROUND - (f.h - 1)
+    for (x, y), c in px.items():
+        X, Y = x + ox, y + oy
+        if 0 <= X < CANVAS and 0 <= Y < CANVAS:
+            img.putpixel((X, Y), c)
+    return ox, oy
+
+
+def dot(img, x, y, color):
+    if 0 <= x < CANVAS and 0 <= y < CANVAS and img.getpixel((x, y))[3] == 0:
+        img.putpixel((x, y), color)
+
+
+def sparkle(img, x, y, size, color):
+    """A twinkle: 1 = a dot, 2 = a plus, 3 = a long plus with a bright core."""
+    if size <= 0:
+        return
+    dot(img, x, y, (255, 255, 255, 255) if size == 3 else color)
+    for r in range(1, size):
+        for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r)):
+            dot(img, x + dx, y + dy, color)
+
+
+# ── states ───────────────────────────────────────────────────────────────────────────
+# Each returns one image per frame. `seed` (the figure's index) shifts phases so a row
+# of critters never moves in lockstep.
+
+def idle(f: Figure, seed: int) -> list[Image.Image]:
+    """60 frames at 5 per second (12 s): it blinks now and then, looks right, looks left
+    (head and eyes turn), and shrugs (shoulders up, head sunk between them). Each critter
+    starts at a different frame (see the mods), so they never blink together."""
+    shrug = dict(arm_l=-1, arm_r=-1, head=(0, 1))
+    right, left = dict(head=(1, 0), look=1), dict(head=(-1, 0), look=-1)
+    blink = dict(blink=True)
+    script = {10: blink, 42: blink}
+    script |= {i: right for i in range(20, 28)}                 # look right
+    script[24] = dict(right, blink=True)                         # and blink while at it
+    script |= {i: left for i in range(30, 38)}                   # look left
+    script |= {i: shrug for i in range(46, 52)}                  # shrug
+    script |= {55: right, 56: right, 57: left, 58: left}         # quick glance about
+    frames = []
+    for i in range(FRAMES["idle"]):
+        img = Image.new("RGBA", (CANVAS, CANVAS))
+        place(f, pose(f, **script.get(i, {})), img)
+        frames.append(img)
+    return frames
+
+
+def working(f: Figure, seed: int) -> list[Image.Image]:
+    """8 frames at 10 per second: running in place, arms pumping, dust at each footfall."""
+    #        lift  left foot down  right foot down  arm_l arm_r
+    steps = [(0, True, True, 0, 0),     # contact: both feet down
+             (1, True, False, 1, 0),    # push off the left foot, right knee up, left arm swings
+             (1, True, False, 1, 0),
+             (0, True, True, 0, 0),
+             (0, True, True, 0, 0),
+             (1, False, True, 0, 1),
+             (1, False, True, 0, 1),
+             (0, True, True, 0, 0)]
+    frames = []
+    for i, (lift, pl, pr, al, ar) in enumerate(steps):
+        img = Image.new("RGBA", (CANVAS, CANVAS))
+        contact = lift == 0 and i in (0, 4)
+        ox, oy = place(f, pose(f, lift=lift, plant_l=pl, plant_r=pr, arm_l=al, arm_r=ar,
+                               squash=contact), img)
+        # Each footfall kicks up a puff either side that billows out, rises and fades over
+        # three frames, and a spray of specks under the feet.
+        for side, edge in ((-1, ox - 1), (1, ox + f.w)):
+            for dx, dy, color in PUFF[i % 4]:
+                dot(img, edge + side * dx, GROUND - dy, color)
+        # Under the feet the dust sprays out along the ground, so wide critters whose puffs
+        # fall off the canvas still kick some up.
+        spray = {0: (1, DUST), 1: (2, DUST_FAINT), 2: (3, DUST_FADED)}.get(i % 4)
+        if spray:
+            reach, color = spray
+            legs = sorted({x for x, _ in f.leg_l | f.leg_r}) or [f.w // 2]
+            dot(img, legs[0] + ox - reach, GROUND + 1, color); dot(img, legs[-1] + ox + reach, GROUND + 1, color)
+            if reach > 1:
+                dot(img, legs[0] + ox - reach + 1, GROUND + 1, DUST_FADED); dot(img, legs[-1] + ox + reach - 1, GROUND + 1, DUST_FADED)
+        frames.append(img)
+    return frames
+
+
+def blocked(f: Figure, seed: int) -> list[Image.Image]:
+    """12 frames at 10 per second: hopping up and down with both arms waving overhead,
+    a squash on every landing, and a red ! blinking over its shoulder."""
+    hop = [0, 1, 2, 3, 3, 2, 1, 0, 0, 1, 1, 0]
+    frames = []
+    for i, lift in enumerate(hop):
+        img = Image.new("RGBA", (CANVAS, CANVAS))
+        wave = i % 4 < 2
+        landing = i in (7, 11)
+        ox, oy = place(f, pose(f, lift=lift, up_l=wave, up_r=not wave, arm_l=0 if wave else -1,
+                               arm_r=-1 if wave else 0, plant_l=lift == 0, plant_r=lift == 0,
+                               squash=landing), img)
+        if landing:  # impact lines either side of the feet
+            dot(img, ox - 1, GROUND, DUST); dot(img, ox + f.w, GROUND, DUST)
+        if i % 6 < 4:  # the !
+            x = CANVAS - 2 if f.w < 16 else CANVAS - 1
+            for y in (1, 2, 3):
+                img.putpixel((x, y), ALERT)
+            img.putpixel((x, 5), ALERT)
+        frames.append(img)
+    return frames
+
+
+def done(f: Figure, seed: int) -> list[Image.Image]:
+    """16 frames at 10 per second: a victory hop with both arms up, then a happy sway,
+    while sparkles twinkle around it."""
+    hop = [0, 1, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    sway = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, -1, -1, -1, 0]
+    twinkle = [1, 2, 3, 2, 1, 0, 0, 0]  # one sparkle's life
+    spots = [(2, 3), (CANVAS - 3, 2), (1, 10), (CANVAS - 2, 9), (4, 0), (CANVAS - 5, 12)]
+    frames = []
+    for i in range(FRAMES["done"]):
+        img = Image.new("RGBA", (CANVAS, CANVAS))
+        lift = hop[i]
+        place(f, pose(f, lift=lift, up_l=True, up_r=True, head=(sway[i], 0),
+                      plant_l=lift == 0, plant_r=lift == 0, squash=i == 5,
+                      blink=i in (6, 7, 8)), img)  # eyes shut with joy after landing
+        for k, (x, y) in enumerate(spots):
+            life = twinkle[(i + k * 3 + seed) % len(twinkle)]
+            sparkle(img, x, y, life, SPARK_COLORS[k % len(SPARK_COLORS)])
+        frames.append(img)
+    return frames
+
+
+STATES = {"idle": idle, "working": working, "blocked": blocked, "done": done}
+
+
+# ── output ───────────────────────────────────────────────────────────────────────────
+
+def figures() -> list[Figure]:
+    return [Figure(rows, HEAD_ROWS.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
+
+
+def render() -> None:
+    """Frames go to a folder named after a hash of the art and this script, and the mods
+    are pointed at it: Herdr caches images by path, so a re-render under the old names
+    would not show until a restart."""
+    import hashlib
+    import os
+    import re
+    import shutil
+
+    version = hashlib.sha1(FIGURES.read_bytes() + Path(__file__).read_bytes()).hexdigest()[:8]
+    OUT = SPRITES / version
+    for old in SPRITES.glob("*"):
+        if old.is_dir() and old.name != version:
+            shutil.rmtree(old)
+    figs = figures()
+    for n, f in enumerate(figs):
+        for state, make in STATES.items():
+            frames = make(f, n)
+            assert len(frames) == FRAMES[state], (state, len(frames))
+            for sub, k in SCALES.items():
+                d = OUT / f"{n:02d}" / sub
+                d.mkdir(parents=True, exist_ok=True)
+                for i, img in enumerate(frames):
+                    img.resize((CANVAS * k, CANVAS * k), Image.NEAREST).save(d / f"{state}-{i}.png", optimize=True)
+    # The tab and pane-header icon: the first figure, standing.
+    idle(figs[0], 0)[0].resize((CANVAS * 2, CANVAS * 2), Image.NEAREST).save(SPRITES / "icon.png")
+    for mod in MODS:
+        text = mod.read_text()
+        new = re.sub(r'const SPRITES = "[^"]*";', f'const SPRITES = "sprite/critters/{version}";', text)
+        if new != text:
+            mod.write_text(new)
+            # Herdr watches the installed links, not these files: touch the link to reload.
+            link = Path.home() / ".config" / "herdr-app" / "mods" / mod.parent.name / "main.js"
+            if link.is_symlink():
+                os.utime(link, follow_symlinks=False)
+    print(f"{len(figs)} critters x {sum(FRAMES.values())} frames x {len(SCALES)} sizes -> {OUT}")
+
+
+def preview(dest: str) -> None:
+    """One filmstrip per state (rows: critters, columns: frames) and an animated sheet
+    (rows: critters, columns: states) on the sidebar's colour."""
+    out = Path(dest)
+    out.mkdir(parents=True, exist_ok=True)
+    figs = figures()
+    bg, k, gap = (24, 24, 28, 255), 4, 4
+    cell = CANVAS * k + gap
+    for state, make in STATES.items():
+        n = FRAMES[state]
+        sheet = Image.new("RGBA", (n * cell, len(figs) * cell), bg)
+        for r, f in enumerate(figs):
+            for c, img in enumerate(make(f, r)):
+                sheet.alpha_composite(img.resize((CANVAS * k, CANVAS * k), Image.NEAREST), (c * cell, r * cell))
+        sheet.save(out / f"strip-{state}.png")
+    # animated: 120 frames of 100 ms; idle steps every 2nd frame like in the app
+    k = 3
+    cell = CANVAS * k + gap
+    cols = list(STATES)
+    all_frames = {(r, s): STATES[s](f, r) for r, f in enumerate(figs) for s in cols}
+    shots = []
+    for t in range(120):
+        sheet = Image.new("RGBA", (len(figs) * cell, len(cols) * cell), bg)
+        for r in range(len(figs)):
+            for c, s in enumerate(cols):
+                fr = all_frames[(r, s)]
+                i = ((t // 2) + r * 5) % len(fr) if s == "idle" else t % len(fr)
+                sheet.alpha_composite(fr[i].resize((CANVAS * k, CANVAS * k), Image.NEAREST), (r * cell, c * cell))
+        shots.append(sheet.convert("RGB"))
+    shots[0].save(out / "critters.gif", save_all=True, append_images=shots[1:], duration=100, loop=0)
+    print(f"previews -> {out}")
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "extract" and len(sys.argv) == 3:
+        extract(sys.argv[2])
+    elif cmd == "render":
+        render()
+    elif cmd == "preview" and len(sys.argv) == 3:
+        preview(sys.argv[2])
+    else:
+        sys.exit(__doc__)

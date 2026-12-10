@@ -75,14 +75,48 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
-// Claude agents are drawn as a peon whose animation says their state: running while
-// working, jumping when blocked, sitting happily when done, standing when idle.
-// Frames live in ~/.config/herdr-app/sprite/ (cut from Guido's sprite GIF, 56 frames of 100 ms).
-const PEON_STATES = new Set(["working", "blocked", "done"]);
+// Claude agents are drawn as a critter whose animation says their state: running when
+// working, hopping and waving with a red ! when blocked, cheering in sparkles when done,
+// blinking, looking around and shrugging when idle. Each space has its own critter.
+// Frames are made by critters/make.py into ~/.config/herdr-app/sprite/critters/<version>/<nn>/:
+// 60 px for 30 pt, and s/ at 40 px for 20 pt, so the pixels stay whole on Retina.
+const SPRITES = "sprite/critters/8ef0c424"; // set by critters/make.py render
+const FRAMES = { idle: 60, working: 8, blocked: 12, done: 16 }; // as in critters/make.py
+const CRITTERS = 13;
+const IDLE_EVERY = 2; // idle frames advance every 2nd tick: 5 per second, so a blink is quick
+const MOVING = new Set(["working", "blocked", "done"]);
 const isPeon = (program, app) => /claude/i.test(program?.name ?? "") || /claude/i.test(app ?? "");
-function peon(status, frame, size) {
-  const file = PEON_STATES.has(status) ? `sprite/${status}-${frame % 56}.png` : "sprite/idle.png";
-  return image(file).w(size).h(size).flex_none();
+const hash = (s) => [...(s ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+// The space's critter: picked once per space (see assignCritters), else from its id.
+const critterOf = (space) => (shared("critters") ?? {})[space] ?? hash(space) % CRITTERS;
+function peon(status, tick, size, space) {
+  const state = FRAMES[status] ? status : "idle";
+  const n = critterOf(space);
+  const i = state === "idle" ? (Math.floor(tick / IDLE_EVERY) + n * 5) % FRAMES.idle : tick % FRAMES[state];
+  return stack(`${SPRITES}/${String(n).padStart(2, "0")}/${size <= 20 ? "s/" : ""}${state}`, FRAMES[state], i, size);
+}
+// Every frame of the loop stays mounted, stacked, and only the current one shows.
+// Swapping one image's path instead made it flash empty while the next file loaded.
+const stack = (base, count, shown, size) => div().relative().w(size).h(size).flex_none()
+  .children(Array.from({ length: count }, (_, k) =>
+    image(`${base}-${k}.png`).absolute().top(0).left(0).w(size).h(size).opacity(k === shown ? 1 : 0)));
+// Gives each space without a critter the least used one, so spaces look different.
+function assignCritters() {
+  const map = { ...(shared("critters") ?? {}) };
+  const fresh = spaces().filter((sp) => !(sp.id in map));
+  if (!fresh.length) return;
+  for (const sp of fresh) {
+    const used = Array(CRITTERS).fill(0);
+    for (const n of Object.values(map)) used[n]++;
+    const start = hash(sp.id) % CRITTERS;
+    let best = start;
+    for (let k = 0; k < CRITTERS; k++) {
+      const n = (start + k) % CRITTERS;
+      if (used[n] < used[best]) best = n;
+    }
+    map[sp.id] = best;
+  }
+  setShared("critters", map);
 }
 
 export default class Agents extends View {
@@ -95,12 +129,13 @@ export default class Agents extends View {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => cx.notify());
-    // The peons' frame clock: ticks only while one of them is moving.
+    // The critters' clock: 10 frames a second while one moves, 5 while all are idle.
     this.frame = 0;
     cx.timer.every(100, (cx) => {
-      if (!agents().some((a) => PEON_STATES.has(a.status) && isPeon(a.program, a.app))) return;
       this.frame++;
-      cx.notify();
+      if (this.frame % 10 === 0) assignCritters();
+      const peons = agents().filter((a) => isPeon(a.program, a.app));
+      if (peons.some((a) => MOVING.has(a.status)) || (peons.length && this.frame % IDLE_EVERY === 0)) cx.notify();
     });
   }
 
@@ -199,7 +234,7 @@ export default class Agents extends View {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const peonSub = isPeon(k.program, null);
-    const pic = peonSub ? peon(st, this.frame, 20) : icon(k.program, 14, t.foreground);
+    const pic = peonSub ? peon(st, this.frame, 20, k.labels?.["herdr.space"]) : icon(k.program, 14, t.foreground);
     const on = k.address === shown;
     return h_flex()
       .id(`sub-${k.address}`)
@@ -323,7 +358,7 @@ export default class Agents extends View {
 
     const row = (a, i, subs = []) => {
       const peonRow = isPeon(a.program, a.app);
-      const pic = peonRow ? peon(a.status, this.frame, 30) : icon(a.program, 16, t.foreground);
+      const pic = peonRow ? peon(a.status, this.frame, 30, a.space) : icon(a.program, 16, t.foreground);
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
@@ -339,7 +374,7 @@ export default class Agents extends View {
           .on_click(() => run("pane.focus", { pane: a.pane }))
           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(t.muted).child(String(i + 1)))
           .child(peonRow
-            ? h_flex().w(22).flex_none().items_center().justify_center().child(peon(a.status, this.frame, 22))
+            ? h_flex().w(22).flex_none().items_center().justify_center().child(peon(a.status, this.frame, 20, a.space))
             : h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
       }
       const when = this.since(a);
