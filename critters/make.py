@@ -20,6 +20,7 @@ Frames are drawn on a 20x20 canvas and saved at 3x (60 px, for 30 pt rows) and 2
 """
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -34,7 +35,7 @@ MODS = [APP / "mods" / "peon-agents" / "main.js", APP / "mods" / "inbox" / "main
 CANVAS = 20
 GROUND = 18  # the row the feet stand on; row 19 is for dust
 SCALES = {"": 3, "s/": 2}
-FRAMES = {"idle": 60, "working": 8, "blocked": 12, "done": 16}  # keep in step with both mods
+FRAMES = {"idle": 60, "working": 8, "blocked": 12, "done": 32}  # keep in step with both mods
 
 WHITE = (242, 242, 242, 255)
 DUST = (139, 139, 152, 255)
@@ -44,7 +45,13 @@ GOLD = (255, 209, 102, 255)
 MINT = (126, 232, 168, 255)
 SPARK_COLORS = (GOLD, MINT, GOLD, (255, 255, 255, 255))
 DUST_FADED = (139, 139, 152, 60)
-# A dust puff in the four frames after a footfall: (outward, up, colour) from the figure's edge.
+# Air flowing past a critter running at you: single specks drift out from behind its body
+# to the sides, speeding up. Angles in degrees, 0 = right, 180 = left.
+AIR = [(214, 226, 255, 75), (214, 226, 255, 40), (214, 226, 255, 20)]
+RAYS = [(18, 0), (-8, 5), (162, 3), (188, 6)]
+
+
+
 PUFF = [
     [(0, 0, DUST), (1, 0, DUST), (0, 1, DUST)],
     [(1, 0, DUST), (2, 0, DUST_FAINT), (1, 1, DUST), (2, 1, DUST_FAINT), (1, 2, DUST_FAINT)],
@@ -291,7 +298,8 @@ def idle(f: Figure, seed: int) -> list[Image.Image]:
 
 
 def working(f: Figure, seed: int) -> list[Image.Image]:
-    """8 frames at 10 per second: running in place, arms pumping, dust at each footfall."""
+    """8 frames at 10 per second: running in place, arms pumping, dust at each footfall,
+    and air rushing out past it, toward us."""
     #        lift  left foot down  right foot down  arm_l arm_r
     steps = [(0, True, True, 0, 0),     # contact: both feet down
              (1, True, False, 1, 0),    # push off the left foot, right knee up, left arm swings
@@ -321,6 +329,20 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
             dot(img, legs[0] + ox - reach, GROUND + 1, color); dot(img, legs[-1] + ox + reach, GROUND + 1, color)
             if reach > 1:
                 dot(img, legs[0] + ox - reach + 1, GROUND + 1, DUST_FADED); dot(img, legs[-1] + ox + reach - 1, GROUND + 1, DUST_FADED)
+        # Air rushing out toward us, around the figure: never through its gaps.
+        rows = {}
+        for y in range(CANVAS):
+            body = [x for x in range(CANVAS) if img.getpixel((x, y)) == WHITE]
+            rows[y] = (body[0] - 1, body[-1] + 1) if body else (CANVAS, -1)
+        cx, cy = CANVAS / 2 - 0.5, GROUND - f.h * 0.6
+        outside = lambda x, y: 0 <= y < CANVAS and not rows[y][0] <= x <= rows[y][1]
+        for angle, phase in RAYS:
+            t = (i + phase + seed) % 8                     # 0..7: born behind, then out
+            r = 3 + 1.6 * t + 0.25 * t * t                 # accelerating outward
+            dx, dy = math.cos(math.radians(angle)), -math.sin(math.radians(angle))
+            x, y = round(cx + dx * r), round(cy + dy * r)
+            if outside(x, y):
+                dot(img, x, y, AIR[0] if t > 1 else AIR[-1])
         frames.append(img)
     return frames
 
@@ -349,20 +371,22 @@ def blocked(f: Figure, seed: int) -> list[Image.Image]:
 
 
 def done(f: Figure, seed: int) -> list[Image.Image]:
-    """16 frames at 10 per second: a victory hop with both arms up, then a happy sway,
-    while sparkles twinkle around it."""
-    hop = [0, 1, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    sway = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, -1, -1, -1, 0]
+    """32 frames at 10 per second, an easy groove while sparkles twinkle: it sways left
+    with the right arm up, right with the left arm up, once more left, then both arms up
+    with happy shut eyes. One soft bounce per beat."""
+    L, R, BOTH = dict(up_r=True), dict(up_l=True), dict(up_l=True, up_r=True)
+    bounce = [0, 0, 1, 1, 1, 0, 0, 0]  # one beat: dip, rise, hold, settle
+    beats = [(-1, L), (1, R), (-1, L), (0, dict(BOTH, blink=True))]
+    moves = [(hips, lift, dict(move, squash=k == 0))
+             for hips, move in beats for k, lift in enumerate(bounce)]
     twinkle = [1, 2, 3, 2, 1, 0, 0, 0]  # one sparkle's life
     # far enough from the edges that a full sparkle (2 pixels each way) fits on the canvas
     spots = [(2, 3), (CANVAS - 3, 2), (2, 10), (CANVAS - 3, 9), (5, 2), (CANVAS - 5, 12)]
     frames = []
-    for i in range(FRAMES["done"]):
+    for i, (hips, bounce, move) in enumerate(moves):
         img = Image.new("RGBA", (CANVAS, CANVAS))
-        lift = hop[i]
-        place(f, pose(f, lift=lift, up_l=True, up_r=True, head=(sway[i], 0),
-                      plant_l=lift == 0, plant_r=lift == 0, squash=i == 5,
-                      blink=i in (6, 7, 8)), img)  # eyes shut with joy after landing
+        body = pose(f, lift=bounce, **move)
+        place(f, {(x + hips, y): c for (x, y), c in body.items()}, img)
         for k, (x, y) in enumerate(spots):
             life = twinkle[(i + k * 3 + seed) % len(twinkle)]
             sparkle(img, x, y, life, SPARK_COLORS[k % len(SPARK_COLORS)])
