@@ -2,6 +2,7 @@
 """inbox: the one place every Herdr session drops its updates.
 
     inbox post "Ready to merge" --kind review --link <PR url> [--link <run url>] [--report <file>]
+    inbox close <id> | --link <url> | --session    take cards out: done with, merged, answered
     inbox ls                      what is in the inbox, newest first
     inbox read <id> | inbox rm <id>
     inbox prune [--days 7]        drop read messages older than that
@@ -12,6 +13,9 @@ One JSON file per message in ~/.herdr/inbox/, so sessions never write over each 
 Herdr `inbox` mod (sidebar) draws them; a click goes to the session's terminal, a chip to a link.
 
 Kinds: question (needs an answer), review (needs a look or a go), blocked, done, update.
+
+A card is about its links: posting again with a link an open card of the same project has
+replaces that card (a PR's "Ready to merge" becomes "Merged"), and `close --link` closes it.
 A message knows its session from $HC_TERMINAL_ID; outside Herdr, post still works (no jump).
 """
 
@@ -87,14 +91,39 @@ def base(id_: str, kind: str, text: str, cwd: str) -> dict:
 def cmd_post(a: argparse.Namespace) -> None:
     cwd = os.getcwd()
     m = base(f"{int(time.time() * 1000)}-{secrets.token_hex(3)}", a.kind, a.text, cwd)
-    m["links"] = a.link or []
-    m["report"] = str(Path(a.report).resolve()) if a.report else None
     if a.feature:
         m["feature"] = a.feature
     if a.project:
         m["project"] = a.project
+    # The same PR or run as an open card of this project: that card gets the news.
+    links = set(a.link or [])
+    same = [o for _p, o in messages() if links & set(o.get("links") or []) and o.get("project") == m["project"]]
+    if same:
+        m["id"] = same[0]["id"]
+        for o in same[1:]:
+            (INBOX / f"{o['id']}.json").unlink(missing_ok=True)
+    m["links"] = a.link or []
+    m["report"] = str(Path(a.report).resolve()) if a.report else None
     write(m)
     print(m["id"])
+
+
+def cmd_close(a: argparse.Namespace) -> None:
+    """Takes cards out of the inbox: by id, by link (every card carrying it), or all of this
+    session's (its own posts and its turn headline)."""
+    if not (a.id or a.link or a.session):
+        sys.exit("say which: inbox close <id>, --link <url> or --session")
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    if a.session and not terminal:
+        sys.exit("--session needs a Herdr terminal ($HC_TERMINAL_ID)")
+    closed = 0
+    for path, m in messages():
+        if (m.get("id") in a.id
+                or set(a.link or []) & set(m.get("links") or [])
+                or (a.session and m.get("terminal") == terminal)):
+            path.unlink(missing_ok=True)
+            closed += 1
+    print(f"closed {closed}")
 
 
 def last_text(transcript: str) -> str:
@@ -214,6 +243,11 @@ def main() -> None:
     p.add_argument("--feature", help="default: the worktree's folder name")
     p.add_argument("--project", help="default: the main checkout's folder name")
     p.set_defaults(fn=cmd_post)
+    c = sub.add_parser("close", help="take cards out of the inbox")
+    c.add_argument("id", nargs="*", default=[])
+    c.add_argument("--link", action="append", help="close every card with this URL (repeatable)")
+    c.add_argument("--session", action="store_true", help="close every card of this session")
+    c.set_defaults(fn=cmd_close)
     sub.add_parser("ls").set_defaults(fn=cmd_ls)
     for name, fn in (("read", cmd_read), ("rm", cmd_rm)):
         s = sub.add_parser(name)

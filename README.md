@@ -8,7 +8,7 @@ Every session reports to one Inbox in Herdr's sidebar. There is no orchestrator 
 | Path | Lives at | What it does |
 |---|---|---|
 | `bin/feature` | `~/.local/bin/feature` | `feature start <name> "<task>"` makes worktree `../<repo>-worktrees/<name>` on `feat/<name>` and opens a Herdr space with Claude in it. `feature ls`, `feature done <name>`. |
-| `bin/inbox` | `~/.local/bin/inbox` | Messages as JSON files in `~/.herdr/inbox/`. `inbox post`, `ls`, `read`, `rm`, `prune`, plus the Claude Code `hook-stop` and `hook-notify` hooks. |
+| `bin/inbox` | `~/.local/bin/inbox` | Messages as JSON files in `~/.herdr/inbox/`. `inbox post` opens a card (or updates the card with the same link), `inbox close` closes cards by id, link or session; also `ls`, `read`, `rm`, `prune`, and the Claude Code `hook-stop` and `hook-notify` hooks. |
 | `herdr-app/mods/inbox` | `~/.config/herdr-app/mods/inbox` | Sidebar mod that draws the inbox. A click jumps to the session's terminal, a chip opens its link. |
 | `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod. Each Claude agent is drawn as its space's critter, animated by state. |
 | `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, and the Claude tab icon. |

@@ -354,7 +354,8 @@ def done(f: Figure, seed: int) -> list[Image.Image]:
     hop = [0, 1, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     sway = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, -1, -1, -1, 0]
     twinkle = [1, 2, 3, 2, 1, 0, 0, 0]  # one sparkle's life
-    spots = [(2, 3), (CANVAS - 3, 2), (1, 10), (CANVAS - 2, 9), (4, 0), (CANVAS - 5, 12)]
+    # far enough from the edges that a full sparkle (2 pixels each way) fits on the canvas
+    spots = [(2, 3), (CANVAS - 3, 2), (2, 10), (CANVAS - 3, 9), (5, 2), (CANVAS - 5, 12)]
     frames = []
     for i in range(FRAMES["done"]):
         img = Image.new("RGBA", (CANVAS, CANVAS))

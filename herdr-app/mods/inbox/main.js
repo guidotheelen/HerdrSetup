@@ -17,9 +17,12 @@ const KINDS = {
   update: { icon: "update", label: "Update", color: "muted", needs: false },
 };
 const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
+// Only the first sentence: "Merged. CI is green and…" shows as "Merged". A full stop inside
+// a word or number (v0.1.113, PR.md) doesn't end it; clicking the card shows the rest.
+const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
 const UPDATES_SHOWN = 25;
 // A working Claude agent runs as its space's critter (see peon-agents and critters/make.py).
-const SPRITES = "sprite/critters/8ef0c424"; // set by critters/make.py render
+const SPRITES = "sprite/critters/502bc4e9"; // set by critters/make.py render
 const CRITTERS = 13;
 const hash = (s) => [...(s ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const critterOf = (space) => (shared("critters") ?? {})[space] ?? hash(space) % CRITTERS;
@@ -57,6 +60,7 @@ export default class Inbox extends View {
     this.error = null;
     this.marking = new Set();
     this.showRead = false;
+    this.hovered = null;
     cx.spawn(async (cx) => {
       await exec("mkdir", ["-p", this.dir]);
       for (;;) {
@@ -149,7 +153,6 @@ export default class Inbox extends View {
     const live = Boolean(m.terminal && ctx.live.has(m.terminal));
     const tabName = agent?.tab_name && !/^\d+$/.test(agent.tab_name) ? agent.tab_name : null;
     const who = tabName || m.feature || agent?.space_name || m.project || "session";
-    const where = [m.feature && m.project ? m.project : null, m.branch && m.branch !== who ? m.branch : null].filter(Boolean).join(" · ");
     const chips = [
       ...(m.links ?? []).map((url, i) => ({ key: `l${i}`, label: linkLabel(url), go: () => exec("open", [url]) })),
       ...(m.report ? [{ key: "r", label: "report", go: () => exec("open", [m.report]) }] : []),
@@ -160,9 +163,11 @@ export default class Inbox extends View {
       .on_click((_e, cx) => { cx.stop_propagation(); this.markRead(m); x.go(); cx.notify(); })
       .child(x.label);
 
-    return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(3).rounded(6)
+    const hovered = this.hovered === m.id;
+    return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2).rounded(6)
       .bg(m.read ? "#00000000" : t.raised).cursor_pointer()
       .hover((s) => s.bg(t.hover))
+      .on_hover((on, cx) => { if (on) this.hovered = m.id; else if (this.hovered === m.id) this.hovered = null; cx.notify(); })
       .on_click((_e, cx) => { this.open(m, live); cx.notify(); })
       .child(h_flex().gap(7).items_center()
         .child(svg(`${ICONS}/${kindOf(m).icon}.svg`).size(14).flex_none().text_color(color))
@@ -170,17 +175,13 @@ export default class Inbox extends View {
         .when(agent?.status === "working", (el) => el.child(/claude/i.test(agent.program?.name ?? agent.app ?? "")
           ? running(critterOf(agent.space), this.frame % 8)
           : svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
-        .when(m.terminal && !live, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("ended")))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at)))
-        .child(div().id(`x-${m.id}`).flex_none().px(3).rounded(4).text_size(13).text_color(t.dim).cursor_pointer()
-          .hover((s) => s.text_color(t.foreground).bg(t.hover))
+        .when(!hovered, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at))))
+        .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).rounded(4).text_size(13).text_color(t.dim).cursor_pointer()
+          .hover((s) => s.text_color(t.foreground).bg(t.raised))
           .on_click((_e, cx) => { cx.stop_propagation(); this.dismiss(m); cx.notify(); })
-          .child("×")))
-      .child(h_flex().gap(6).items_start().pl(21)
-        .child(div().flex_none().text_size(10.5).font_semibold().text_color(color).child(k.label))
-        .child(div().flex_1().min_w(0).text_size(12).text_color(m.read ? t.dim : t.muted).child(m.text ?? "")))
-      .when(Boolean(m.detail), (el) => el.child(div().pl(21).text_size(11.5).truncate().text_color(m.read ? t.dim : t.muted).child(m.detail)))
-      .when(Boolean(where), (el) => el.child(div().pl(21).text_size(10.5).text_color(t.dim).truncate().child(where)))
+          .child("×"))))
+      .child(div().pl(21).text_size(12).truncate().text_color(m.read ? t.dim : t.muted).child(firstSentence(m.text)))
+      .when(Boolean(m.detail), (el) => el.child(div().pl(21).text_size(11.5).truncate().text_color(t.dim).child(firstSentence(m.detail))))
       .when(chips.length > 0, (el) => el.child(h_flex().pl(21).pt(2).gap(4).flex_wrap().children(chips.map(chip))));
   }
 
@@ -241,8 +242,9 @@ export default class Inbox extends View {
           .children(sortNeeds.map((m) => this.row(m, t, ctx))))
         .when(running.length > 0, (el) => el.child(this.heading("Running", running.length, t, t.working))
           .children(running.map((m) => this.row(m, t, ctx))))
-        .when(updates.length > 0, (el) => el.child(this.heading("Updates", shownUpdates.length, t))
-          .children(shownUpdates.slice(0, UPDATES_SHOWN).map((m) => this.row(m, t, ctx)))
+        .when(shownUpdates.length > 0, (el) => el.child(this.heading("Updates", shownUpdates.length, t))
+          .children(shownUpdates.slice(0, UPDATES_SHOWN).map((m) => this.row(m, t, ctx))))
+        .when(updates.length > 0, (el) => el
           .when(hiddenRead > 0 || shownUpdates.length > UPDATES_SHOWN, (el) => el.child(div().id("show-read").px(8).pt(2).text_size(11).text_color(t.dim).cursor_pointer()
             .hover((s) => s.text_color(t.muted))
             .on_click((_e, cx) => { this.showRead = !this.showRead; cx.notify(); })
