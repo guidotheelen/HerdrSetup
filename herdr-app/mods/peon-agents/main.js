@@ -80,14 +80,8 @@ function icon(p, size, color) {
 // Frames live in ~/.config/herdr-app/sprite/ (cut from Guido's sprite GIF, 56 frames of 100 ms).
 const PEON_STATES = new Set(["working", "blocked", "done"]);
 const isPeon = (program, app) => /claude/i.test(program?.name ?? "") || /claude/i.test(app ?? "");
-// Each space's sprite wears its avatar color (spaces mod: shared "space.colors"); white otherwise.
-function spriteDir(space) {
-  const color = space ? (shared("space.colors") ?? {})[space] : null;
-  return /^ansi[1-6]$/.test(color ?? "") ? `sprite/${color}` : "sprite";
-}
-function peon(status, frame, size, space) {
-  const dir = spriteDir(space);
-  const file = PEON_STATES.has(status) ? `${dir}/${status}-${frame % 56}.png` : `${dir}/idle.png`;
+function peon(status, frame, size) {
+  const file = PEON_STATES.has(status) ? `sprite/${status}-${frame % 56}.png` : "sprite/idle.png";
   return image(file).w(size).h(size).flex_none();
 }
 
@@ -201,7 +195,7 @@ export default class Agents extends View {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const peonSub = isPeon(k.program, null);
-    const pic = peonSub ? peon(st, this.frame, 20, k.labels?.["herdr.space"]) : icon(k.program, 14, t.foreground);
+    const pic = peonSub ? peon(st, this.frame, 20) : icon(k.program, 14, t.foreground);
     const on = k.address === shown;
     return h_flex()
       .id(`sub-${k.address}`)
@@ -318,7 +312,7 @@ export default class Agents extends View {
 
     const row = (a, i, subs = []) => {
       const peonRow = isPeon(a.program, a.app);
-      const pic = peonRow ? peon(a.status, this.frame, 30, a.space) : icon(a.program, 16, t.foreground);
+      const pic = peonRow ? peon(a.status, this.frame, 30) : icon(a.program, 16, t.foreground);
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
@@ -334,7 +328,7 @@ export default class Agents extends View {
           .on_click(() => run("pane.focus", { pane: a.pane }))
           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(t.muted).child(String(i + 1)))
           .child(isPeon(a.program, a.app)
-            ? h_flex().w(22).flex_none().items_center().justify_center().child(peon(a.status, this.frame, 22, a.space))
+            ? h_flex().w(22).flex_none().items_center().justify_center().child(peon(a.status, this.frame, 22))
             : h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
       }
       const when = this.since(a);

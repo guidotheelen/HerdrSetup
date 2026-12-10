@@ -156,7 +156,7 @@ export default class Inbox extends View {
         .child(svg(`${ICONS}/${KINDS[m.kind] ? m.kind : "update"}.svg`).size(14).flex_none().text_color(color))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .when(agent?.status === "working", (el) => el.child(/claude/i.test(agent.program?.name ?? agent.app ?? "")
-          ? image(`${/^ansi[1-6]$/.test((shared("space.colors") ?? {})[agent.space] ?? "") ? `sprite/${(shared("space.colors") ?? {})[agent.space]}` : "sprite"}/working-${this.frame % 56}.png`).w(20).h(20).flex_none()
+          ? image(`sprite/working-${this.frame % 56}.png`).w(20).h(20).flex_none()
           : svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
         .when(m.terminal && !live, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("ended")))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at)))
