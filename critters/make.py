@@ -20,7 +20,6 @@ Frames are drawn on a 20x20 canvas and saved at 3x (60 px, for 30 pt rows) and 2
 """
 
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -45,12 +44,6 @@ GOLD = (255, 209, 102, 255)
 MINT = (126, 232, 168, 255)
 SPARK_COLORS = (GOLD, MINT, GOLD, (255, 255, 255, 255))
 DUST_FADED = (139, 139, 152, 60)
-# Air flowing past a critter running at you: single specks drift in from the sides and
-# disappear behind its body, slowing as they recede. Angles in degrees, 0 = right, 180 = left.
-AIR = [(214, 226, 255, 75), (214, 226, 255, 40), (214, 226, 255, 20)]
-RAYS = [(18, 0), (-8, 5), (162, 3), (188, 6)]
-
-
 
 PUFF = [
     [(0, 0, DUST), (1, 0, DUST), (0, 1, DUST)],
@@ -300,7 +293,7 @@ def idle(f: Figure, seed: int) -> list[Image.Image]:
 
 def working(f: Figure, seed: int) -> list[Image.Image]:
     """8 frames at 10 per second: running in place toward us, arms pumping, dust kicked
-    out at each footfall, and specks of air streaming in past it into the distance."""
+    out at each footfall."""
     # A stride each side: a foot lands with the arms passing, then the body bobs up one
     # pixel while the other knee comes up high and the opposite arm swings up, held for
     # two frames, and that foot comes down. No squash or head sway: they made it jerky.
@@ -342,20 +335,6 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
                 dot(img, foot + side * reach, GROUND + 1, color)
                 if reach > 1:
                     dot(img, foot + side * (reach - 1), GROUND + 1, DUST_FADED)
-        # Air streaming past it into the distance, around the figure: never through its gaps.
-        rows = {}
-        for y in range(CANVAS):
-            body = [x for x in range(CANVAS) if img.getpixel((x, y)) == WHITE]
-            rows[y] = (body[0] - 1, body[-1] + 1) if body else (CANVAS, -1)
-        cx, cy = CANVAS / 2 - 0.5, GROUND - f.h * 0.6
-        outside = lambda x, y: 0 <= y < CANVAS and not rows[y][0] <= x <= rows[y][1]
-        for angle, phase in RAYS:
-            t = 7 - (i + phase + seed) % 8                 # 7..0: from the edge, in behind it
-            r = 3 + 1.6 * t + 0.25 * t * t                 # slowing as it recedes
-            dx, dy = math.cos(math.radians(angle)), -math.sin(math.radians(angle))
-            x, y = round(cx + dx * r), round(cy + dy * r)
-            if outside(x, y):
-                dot(img, x, y, AIR[0] if t > 1 else AIR[-1])
         frames.append(img)
     return frames
 
@@ -385,11 +364,11 @@ def blocked(f: Figure, seed: int) -> list[Image.Image]:
 
 def done(f: Figure, seed: int) -> list[Image.Image]:
     """32 frames at 10 per second, an easy groove while sparkles twinkle: it sways left
-    with the right arm up, right with the left arm up, once more left, then both arms up
-    with happy shut eyes. One soft bounce per beat."""
+    with the right arm up, right with the left arm up, once more left, then both arms up.
+    It keeps facing us, eyes open. One soft bounce per beat."""
     L, R, BOTH = dict(up_r=True), dict(up_l=True), dict(up_l=True, up_r=True)
     bounce = [0, 0, 1, 1, 1, 0, 0, 0]  # one beat: dip, rise, hold, settle
-    beats = [(-1, L), (1, R), (-1, L), (0, dict(BOTH, blink=True))]
+    beats = [(-1, L), (1, R), (-1, L), (0, BOTH)]
     moves = [(hips, lift, dict(move, squash=k == 0))
              for hips, move in beats for k, lift in enumerate(bounce)]
     twinkle = [1, 2, 3, 2, 1, 0, 0, 0]  # one sparkle's life
