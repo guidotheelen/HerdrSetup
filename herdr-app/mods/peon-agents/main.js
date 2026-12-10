@@ -80,15 +80,17 @@ function icon(p, size, color) {
 // blinking, looking around and shrugging when idle. Each space has its own critter.
 // Frames are made by critters/make.py into ~/.config/herdr-app/sprite/critters/<version>/<nn>/:
 // 60 px for 30 pt, and s/ at 40 px for 20 pt, so the pixels stay whole on Retina.
-const SPRITES = "sprite/critters/90af1453"; // set by critters/make.py render
+const SPRITES = "sprite/critters/50187e61"; // set by critters/make.py render
 const FRAMES = { idle: 60, working: 8, blocked: 12, done: 32 }; // as in critters/make.py
-const CRITTERS = 13;
+const CRITTERS = 19;
 const IDLE_EVERY = 2; // idle frames advance every 2nd tick: 5 per second, so a blink is quick
 const MOVING = new Set(["working", "blocked", "done"]);
 const isPeon = (program, app) => /claude/i.test(program?.name ?? "") || /claude/i.test(app ?? "");
 const hash = (s) => [...(s ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 // The space's critter: picked once per space (see assignCritters), else from its id.
-const critterOf = (space) => (shared("critters") ?? {})[space] ?? hash(space) % CRITTERS;
+// A stored number past the last critter (one was removed) counts as none.
+const stored = (space) => { const n = (shared("critters") ?? {})[space]; return n < CRITTERS ? n : undefined; };
+const critterOf = (space) => stored(space) ?? hash(space) % CRITTERS;
 function peon(status, tick, size, space) {
   const state = FRAMES[status] ? status : "idle";
   const n = critterOf(space);
@@ -103,11 +105,12 @@ const stack = (base, count, shown, size) => div().relative().w(size).h(size).fle
 // Gives each space without a critter the least used one, so spaces look different.
 function assignCritters() {
   const map = { ...(shared("critters") ?? {}) };
-  const fresh = spaces().filter((sp) => !(sp.id in map));
+  const fresh = spaces().filter((sp) => stored(sp.id) === undefined);
+  for (const sp of fresh) delete map[sp.id];
   if (!fresh.length) return;
   for (const sp of fresh) {
     const used = Array(CRITTERS).fill(0);
-    for (const n of Object.values(map)) used[n]++;
+    for (const n of Object.values(map)) if (n < CRITTERS) used[n]++;
     const start = hash(sp.id) % CRITTERS;
     let best = start;
     for (let k = 0; k < CRITTERS; k++) {

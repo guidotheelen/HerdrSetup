@@ -106,12 +106,14 @@ def extract(sheet: str) -> None:
 # ── anatomy ──────────────────────────────────────────────────────────────────────────
 
 # Figures whose head reaches lower than the body plan says: figure -> rows of head.
-# 2 has big ears that hang down beside its face to row 7.
-HEAD_ROWS = {2: 8}
+HEAD_ROWS: dict[int, int] = {}
+# Eyes drawn as pixels rather than holes: figure -> pixels, switched off for a blink.
+# 2 has one big eye in the middle of its swirly head.
+EYES = {2: {(5, 2), (6, 2), (5, 3), (6, 3)}}
 
 
 class Figure:
-    def __init__(self, rows: list[str], head_rows: int | None = None):
+    def __init__(self, rows: list[str], head_rows: int | None = None, eyes: set | None = None):
         self.rows = rows
         self.h, self.w = len(rows), len(rows[0])
         self.head_rows = head_rows or self.h - 8
@@ -135,7 +137,9 @@ class Figure:
                     self.torso.add(p)
                 else:
                     (self.leg_l if x < cx else self.leg_r).add(p)
-        self.eyes = self._eyes()
+        # Eyes are holes, filled for a blink, unless given as pixels that go dark instead.
+        self.solid_eyes = bool(eyes)
+        self.eyes = eyes or self._eyes()
         self.squash_row = self._squash_row()
 
     def _eyes(self) -> set:
@@ -204,10 +208,11 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
         if blink and (x, y) in f.eyes:
             continue
         put(x + head[0], y - lift + head[1] + row_shift(y))
-    if blink or look:
+    # A drawn eye (solid_eyes) just goes dark for a blink and turns with the head.
+    if (blink or look) and not f.solid_eyes:
         for x, y in f.eyes:
             put(x + head[0], y - lift + head[1] + row_shift(y))
-    if look and not blink:
+    if look and not blink and not f.solid_eyes:
         for x, y in f.eyes:
             px.pop((x + look + head[0], y - lift + head[1] + row_shift(y)), None)
     for x, y in f.torso:
@@ -273,9 +278,16 @@ def sparkle(img, x, y, size, color):
 def idle(f: Figure, seed: int) -> list[Image.Image]:
     """60 frames at 5 per second (12 s): it blinks now and then, looks right, looks left
     (head and eyes turn), and shrugs (shoulders up, head sunk between them). Each critter
-    starts at a different frame (see the mods), so they never blink together."""
-    shrug = dict(arm_l=-1, arm_r=-1, head=(0, 1))
+    starts at a different frame (see the mods), so they never blink together.
+    Critters differ in habit: some look left first, and where others shrug, some stretch
+    (arms overhead) and some rise on their toes."""
+    habit = seed % 3
+    shrug = [dict(arm_l=-1, arm_r=-1, head=(0, 1)),           # shoulders up, head sunk
+             dict(up_l=True, up_r=True, head=(0, -1)),          # a stretch
+             dict(lift=1, plant_l=True, plant_r=True)][habit]   # up on its toes
     right, left = dict(head=(1, 0), look=1), dict(head=(-1, 0), look=-1)
+    if seed % 2:
+        right, left = left, right
     blink = dict(blink=True)
     script = {10: blink, 42: blink}
     script |= {i: right for i in range(20, 28)}                 # look right
@@ -306,16 +318,26 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
              (1, False, True, 1, -1, 1),
              (1, False, True, 1, -1, 1),
              (1, False, True, 1, -1, 0)]
+    # Critters run in their own style: arms pumping (as above), high knees, or arms
+    # flailing overhead in a hurry.
+    style = seed % 3
     frames = []
     for i, (lift, pl, pr, al, ar, knee) in enumerate(steps):
         img = Image.new("RGBA", (CANVAS, CANVAS))
+        extra = {}
+        if style == 1:
+            knee *= 2
+        elif style == 2 and al:
+            extra = dict(up_l=al < 0, up_r=ar < 0)
+            al, ar = (0 if al < 0 else al), (0 if ar < 0 else ar)
         ox, oy = place(f, pose(f, lift=lift, plant_l=pl, plant_r=pr, arm_l=al, arm_r=ar,
-                               knee=knee), img)
+                               knee=knee, **extra), img)
         # Each foot, as it lands, kicks up dust on its own side only: a puff that billows out
         # along the ground and fades over three frames, and a spray of specks underneath.
         # Flat on the ground, so it never stacks under a hanging arm like a longer arm.
+        # The puff starts right against the outside of the landing foot.
         legs = sorted({x for x, _ in f.leg_l | f.leg_r}) or [f.w // 2]
-        for side, edge, landed in ((-1, legs[0] + ox - 3, 0), (1, legs[-1] + ox + 3, 4)):
+        for side, edge, landed in ((-1, legs[0] + ox - 1, 0), (1, legs[-1] + ox + 1, 4)):
             stage = (i - landed) % 8
             if stage >= len(PUFF):
                 continue
@@ -328,12 +350,13 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
                 dot(img, inner, GROUND, (DUST, DUST, DUST_FAINT)[stage])
                 if stage:  # it kicks a second speck up and inward
                     dot(img, inner - side, GROUND - 1, (None, DUST, DUST_FAINT)[stage])
-            spray = {0: (1, DUST), 1: (2, DUST_FAINT), 2: (3, DUST_FADED)}.get(stage)
-            if spray:
+            # The spray starts right under the landing leg and creeps outward.
+            spray = {0: (0, DUST), 1: (1, DUST_FAINT), 2: (2, DUST_FADED)}.get(stage)
+            if spray and leg:
                 reach, color = spray
-                foot = legs[0] + ox if side < 0 else legs[-1] + ox
+                foot = (min if side < 0 else max)(x for x, _ in leg) + ox
                 dot(img, foot + side * reach, GROUND + 1, color)
-                if reach > 1:
+                if reach:
                     dot(img, foot + side * (reach - 1), GROUND + 1, DUST_FADED)
         frames.append(img)
     return frames
@@ -341,11 +364,23 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
 
 def blocked(f: Figure, seed: int) -> list[Image.Image]:
     """12 frames at 10 per second: hopping up and down with both arms waving overhead,
-    a squash on every landing, and a red ! blinking over its shoulder."""
-    hop = [0, 1, 2, 3, 3, 2, 1, 0, 0, 1, 1, 0]
+    a squash on every landing, and a red ! blinking over its shoulder. Every other
+    critter instead bobs on the spot, waving one arm overhead."""
+    hop = [0, 1, 2, 3, 3, 2, 1, 0, 0, 1, 1, 0] if seed % 2 == 0 else [0, 1, 1, 0] * 3
     frames = []
     for i, lift in enumerate(hop):
         img = Image.new("RGBA", (CANVAS, CANVAS))
+        if seed % 2:
+            arm = i % 2 == 0  # one arm up, flapping
+            ox, oy = place(f, pose(f, lift=lift, up_r=True, arm_r=-1 if arm else 0,
+                                   plant_l=True, plant_r=True, squash=i % 4 == 3), img)
+            if i % 6 < 4:
+                x = CANVAS - 2 if f.w < 16 else CANVAS - 1
+                for y in (1, 2, 3):
+                    img.putpixel((x, y), ALERT)
+                img.putpixel((x, 5), ALERT)
+            frames.append(img)
+            continue
         wave = i % 4 < 2
         landing = i in (7, 11)
         ox, oy = place(f, pose(f, lift=lift, up_l=wave, up_r=not wave, arm_l=0 if wave else -1,
@@ -365,10 +400,16 @@ def blocked(f: Figure, seed: int) -> list[Image.Image]:
 def done(f: Figure, seed: int) -> list[Image.Image]:
     """32 frames at 10 per second, an easy groove while sparkles twinkle: it sways left
     with the right arm up, right with the left arm up, once more left, then both arms up.
-    It keeps facing us, eyes open. One soft bounce per beat."""
+    It keeps facing us, eyes open. One soft bounce per beat.
+    Not every critter dances alike: some hop with both arms up, some wave one arm and
+    then the other while stepping side to side."""
     L, R, BOTH = dict(up_r=True), dict(up_l=True), dict(up_l=True, up_r=True)
     bounce = [0, 0, 1, 1, 1, 0, 0, 0]  # one beat: dip, rise, hold, settle
-    beats = [(-1, L), (1, R), (-1, L), (0, BOTH)]
+    beats = [[(-1, L), (1, R), (-1, L), (0, BOTH)],
+             [(0, BOTH)] * 4,
+             [(0, L), (1, L), (0, R), (-1, R)]][seed % 3]
+    if seed % 3 == 1:
+        bounce = [0, 1, 2, 2, 1, 0, 0, 0]  # a proper hop
     moves = [(hips, lift, dict(move, squash=k == 0))
              for hips, move in beats for k, lift in enumerate(bounce)]
     twinkle = [1, 2, 3, 2, 1, 0, 0, 0]  # one sparkle's life
@@ -392,7 +433,7 @@ STATES = {"idle": idle, "working": working, "blocked": blocked, "done": done}
 # ── output ───────────────────────────────────────────────────────────────────────────
 
 def figures() -> list[Figure]:
-    return [Figure(rows, HEAD_ROWS.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
+    return [Figure(rows, HEAD_ROWS.get(n), EYES.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
 
 
 def render() -> None:
@@ -424,6 +465,7 @@ def render() -> None:
     for mod in MODS:
         text = mod.read_text()
         new = re.sub(r'const SPRITES = "[^"]*";', f'const SPRITES = "sprite/critters/{version}";', text)
+        new = re.sub(r"const CRITTERS = \d+;", f"const CRITTERS = {len(figs)};", new)
         if new != text:
             mod.write_text(new)
             # Herdr watches the installed links, not these files: touch the link to reload.
@@ -453,14 +495,26 @@ def preview(dest: str) -> None:
     cell = CANVAS * k + gap
     cols = list(STATES)
     all_frames = {(r, s): STATES[s](f, r) for r, f in enumerate(figs) for s in cols}
+    # a number over each column, counting from 1, so critters can be named in a chat
+    from PIL import ImageDraw, ImageFont
+    try:
+        font = ImageFont.truetype("Menlo.ttc", 14)
+    except OSError:
+        font = ImageFont.load_default()
+    top = 20
+    header = Image.new("RGBA", (len(figs) * cell, len(cols) * cell + top), bg)
+    draw = ImageDraw.Draw(header)
+    for r in range(len(figs)):
+        draw.text((r * cell + CANVAS * k // 2, top // 2 + 2), str(r + 1), font=font,
+                  fill=(160, 160, 170, 255), anchor="mm")
     shots = []
     for t in range(120):
-        sheet = Image.new("RGBA", (len(figs) * cell, len(cols) * cell), bg)
+        sheet = header.copy()
         for r in range(len(figs)):
             for c, s in enumerate(cols):
                 fr = all_frames[(r, s)]
                 i = ((t // 2) + r * 5) % len(fr) if s == "idle" else t % len(fr)
-                sheet.alpha_composite(fr[i].resize((CANVAS * k, CANVAS * k), Image.NEAREST), (r * cell, c * cell))
+                sheet.alpha_composite(fr[i].resize((CANVAS * k, CANVAS * k), Image.NEAREST), (r * cell, top + c * cell))
         shots.append(sheet.convert("RGB"))
     shots[0].save(out / "critters.gif", save_all=True, append_images=shots[1:], duration=100, loop=0)
     print(f"previews -> {out}")
