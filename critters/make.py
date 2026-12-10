@@ -186,7 +186,7 @@ class Figure:
 # ── poses ────────────────────────────────────────────────────────────────────────────
 
 def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=False,
-         plant_l=True, plant_r=True, stride=0, blink=False, squash=False, look=0) -> dict:
+         plant_l=True, plant_r=True, stride=0, blink=False, squash=False, look=0, knee=0) -> dict:
     """Pixels of one pose, in figure coordinates with the feet on row f.h - 1.
 
     lift      the whole body (not planted feet) rises this many rows
@@ -196,6 +196,7 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
     stride    planted feet spread this far sideways (a step)
     squash    drop one doubled torso row (landing)
     look      the eyes move this many pixels sideways within the face
+    knee      a foot off the ground rises this much more than the body (a high knee)
     """
     px = {}
     drop = f.squash_row if squash and f.squash_row is not None else None
@@ -243,7 +244,7 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
                     put(x + (side * stride if y == bottom else 0), y)
         else:
             for x, y in leg:
-                put(x, y - lift)
+                put(x, y - lift - knee)
     return px
 
 
@@ -300,22 +301,23 @@ def idle(f: Figure, seed: int) -> list[Image.Image]:
 def working(f: Figure, seed: int) -> list[Image.Image]:
     """8 frames at 10 per second: running in place toward us, arms pumping, dust kicked
     out at each footfall, and specks of air streaming in past it into the distance."""
-    # A stride each side: land, push off, knee high at the top with the opposite arm
-    # swinging up and the other down, then come back down onto that foot.
-    #        lift  left down  right down  arm_l arm_r  head
-    steps = [(0, True, True, 0, 0, (0, 0)),      # land on the left: squash
-             (1, True, False, -1, 1, (0, 0)),    # push off, right knee up, left arm up
-             (2, True, False, -1, 1, (-1, 0)),   # top of the stride, head over the left leg
-             (1, True, False, 0, 0, (0, 0)),     # coming down
-             (0, True, True, 0, 0, (0, 0)),      # land on the right: squash
-             (1, False, True, 1, -1, (0, 0)),
-             (2, False, True, 1, -1, (1, 0)),
-             (1, False, True, 0, 0, (0, 0))]
+    # A stride each side: a foot lands with the arms passing, then the body bobs up one
+    # pixel while the other knee comes up high and the opposite arm swings up, held for
+    # two frames, and that foot comes down. No squash or head sway: they made it jerky.
+    #        lift  left down  right down  arm_l arm_r  knee
+    steps = [(0, True, True, 0, 0, 0),       # left foot down, arms passing
+             (1, True, False, -1, 1, 1),     # right knee up, left arm up, right arm back
+             (1, True, False, -1, 1, 1),
+             (1, True, False, -1, 1, 0),     # right foot coming down
+             (0, True, True, 0, 0, 0),       # right foot down
+             (1, False, True, 1, -1, 1),
+             (1, False, True, 1, -1, 1),
+             (1, False, True, 1, -1, 0)]
     frames = []
-    for i, (lift, pl, pr, al, ar, head) in enumerate(steps):
+    for i, (lift, pl, pr, al, ar, knee) in enumerate(steps):
         img = Image.new("RGBA", (CANVAS, CANVAS))
         ox, oy = place(f, pose(f, lift=lift, plant_l=pl, plant_r=pr, arm_l=al, arm_r=ar,
-                               head=head, squash=lift == 0), img)
+                               knee=knee), img)
         # Each foot, as it lands, kicks up dust on its own side only: a puff that billows out
         # along the ground and fades over three frames, and a spray of specks underneath.
         # Flat on the ground, so it never stacks under a hanging arm like a longer arm.
