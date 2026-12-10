@@ -1,0 +1,47 @@
+#!/bin/sh
+# Link this repo's Herdr setup into place, so the repo is the one copy.
+# Anything already there (and not already this link) is moved to ~/.herdr/backup/<timestamp>/,
+# under its path from $HOME, so no backup lands inside a folder Herdr reads.
+#
+#   ./install.sh          link everything
+#   ./install.sh -n       show what it would do
+#
+# Not linked, do by hand:
+#   - claude/hooks.json      merge its Stop and Notification hooks into ~/.claude/settings.json
+#   - claude/CLAUDE-herdr.md paste into ~/.claude/CLAUDE.md
+set -eu
+
+repo=$(cd "$(dirname "$0")" && pwd)
+dry=; [ "${1:-}" = "-n" ] && dry=1
+stamp=$(date +%Y%m%d-%H%M%S)
+backup=$HOME/.herdr/backup/$stamp
+
+link() {  # link <repo path> <target path>
+  src="$repo/$1"; dst=$2
+  if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then echo "ok    $dst"; return; fi
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    bak="$backup/${dst#"$HOME"/}"
+    echo "back  $dst -> $bak"
+    [ -n "$dry" ] || { mkdir -p "$(dirname "$bak")"; mv "$dst" "$bak"; }
+  fi
+  echo "link  $dst -> $src"
+  [ -n "$dry" ] || { mkdir -p "$(dirname "$dst")"; ln -s "$src" "$dst"; }
+}
+
+app=$HOME/.config/herdr-app
+
+link bin/inbox                     "$HOME/.local/bin/inbox"
+link bin/feature                   "$HOME/.local/bin/feature"
+link herdr-app/keys.json           "$app/keys.json"
+link herdr-app/programs.json       "$app/programs.json"
+link herdr-app/layouts/inbox.json  "$app/layouts/inbox.json"
+link herdr-app/sprite              "$app/sprite"
+link herdr-core/templates          "$HOME/.config/herdr-core/templates"
+link herdr/config.toml             "$HOME/.config/herdr/config.toml"
+
+# Mods per file: Herdr writes gpui-kit.d.ts into each mod folder itself.
+for mod in inbox peon-agents; do
+  for f in "$repo/herdr-app/mods/$mod"/*; do
+    link "herdr-app/mods/$mod/$(basename "$f")" "$app/mods/$mod/$(basename "$f")"
+  done
+done

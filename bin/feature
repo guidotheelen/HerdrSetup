@@ -1,0 +1,49 @@
+#!/bin/sh
+# feature: one Herdr space per feature, each with its own git worktree and Claude session.
+#
+#   feature start <name> ["<task>"]   worktree ../<repo>-worktrees/<name> on branch feat/<name>
+#                                     (from the main checkout's current branch), then a Herdr
+#                                     space named <name> with Claude in it, given the task
+#   feature ls                        the repo's feature worktrees
+#   feature done <name>               remove a merged worktree and its branch
+#
+# Run it from anywhere inside the repo. Sessions report through `inbox post`.
+set -eu
+
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || { echo "not in a git repo" >&2; exit 1; }
+main=$(dirname "$common")
+repo=$(basename "$main")
+trees="$(dirname "$main")/$repo-worktrees"
+
+cmd=${1:-}; [ $# -gt 0 ] && shift
+case "$cmd" in
+  start)
+    name=${1:?usage: feature start <name> ["<task>"]}; task=${2:-}
+    dir="$trees/$name"
+    if [ ! -d "$dir" ]; then
+      mkdir -p "$trees"
+      if git -C "$main" show-ref --quiet "refs/heads/feat/$name"; then
+        git -C "$main" worktree add "$dir" "feat/$name"
+      else
+        git -C "$main" worktree add -b "feat/$name" "$dir"
+      fi
+    fi
+    args=$(python3 -c 'import json,sys; n,d,t=sys.argv[1:]; a={"name":n,"folder":d,"tab":n,"argv":["claude"]}; t and a.update(task=t); print(json.dumps(a))' "$name" "$dir" "$task")
+    herdr-app do space.new "$args" >/dev/null
+    echo "$name: $dir (feat/$name), space opened"
+    ;;
+  ls)
+    git -C "$main" worktree list | grep -F "$trees/" || echo "no feature worktrees"
+    ;;
+  done)
+    name=${1:?usage: feature done <name>}
+    git -C "$main" branch --merged | grep -qx "  feat/$name" || { echo "feat/$name is not merged into $(git -C "$main" branch --show-current); not removing" >&2; exit 1; }
+    git -C "$main" worktree remove "$trees/$name"
+    git -C "$main" branch -d "feat/$name"
+    echo "$name removed"
+    ;;
+  ""|-h|--help|help) usage ;;
+  *) usage 1 ;;
+esac

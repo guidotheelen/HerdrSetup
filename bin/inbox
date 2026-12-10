@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""inbox: the one place every Herdr session drops its updates.
+
+    inbox post "Ready to merge" --kind review --link <PR url> [--link <run url>] [--report <file>]
+    inbox ls                      what is in the inbox, newest first
+    inbox read <id> | inbox rm <id>
+    inbox prune [--days 7]        drop read messages older than that
+    inbox hook-stop               Claude Code Stop hook: the turn's headline as this session's update
+    inbox hook-notify             Claude Code Notification hook: the session waits for you
+
+One JSON file per message in ~/.herdr/inbox/, so sessions never write over each other. The
+Herdr `inbox` mod (sidebar) draws them; a click goes to the session's terminal, a chip to a link.
+
+Kinds: question (needs an answer), review (needs a look or a go), blocked, done, update.
+A message knows its session from $HC_TERMINAL_ID; outside Herdr, post still works (no jump).
+"""
+
+import argparse
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+INBOX = Path(os.environ.get("INBOX_DIR") or Path.home() / ".herdr" / "inbox")
+KINDS = ("question", "review", "blocked", "done", "update")
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def git(cwd: str, *args: str) -> str:
+    try:
+        return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=5).stdout.strip()
+    except Exception:
+        return ""
+
+
+def where(cwd: str) -> dict:
+    """Project (the main checkout's folder name), feature (the worktree's) and branch."""
+    top = git(cwd, "rev-parse", "--show-toplevel")
+    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    project = Path(common).parent.name if common.endswith("/.git") else Path(top or cwd).name
+    feature = Path(top).name if top and Path(top).name != project else None
+    return {"project": project, "feature": feature, "branch": git(cwd, "branch", "--show-current") or None}
+
+
+def write(message: dict, name: str | None = None) -> Path:
+    INBOX.mkdir(parents=True, exist_ok=True)
+    path = INBOX / (name or f"{int(time.time() * 1000)}-{secrets.token_hex(3)}.json")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(message, indent=2, ensure_ascii=False))
+    tmp.replace(path)  # readers see the old file or the new one, never half
+    return path
+
+
+def messages() -> list[tuple[Path, dict]]:
+    out = []
+    for p in INBOX.glob("*.json"):
+        try:
+            out.append((p, json.loads(p.read_text())))
+        except Exception:
+            continue
+    return sorted(out, key=lambda x: x[1].get("at", ""), reverse=True)
+
+
+def base(kind: str, text: str, cwd: str) -> dict:
+    return {
+        "id": None,
+        "at": now(),
+        "kind": kind,
+        "text": text,
+        "terminal": os.environ.get("HC_TERMINAL_ID"),
+        "cwd": cwd,
+        **where(cwd),
+        "links": [],
+        "report": None,
+        "read": False,
+    }
+
+
+def cmd_post(a: argparse.Namespace) -> None:
+    cwd = os.getcwd()
+    m = base(a.kind, a.text, cwd)
+    m["links"] = a.link or []
+    m["report"] = str(Path(a.report).resolve()) if a.report else None
+    if a.feature:
+        m["feature"] = a.feature
+    if a.project:
+        m["project"] = a.project
+    path = write(m)
+    m["id"] = path.stem
+    write(m, path.name)
+    print(path.stem)
+
+
+def last_text(transcript: str) -> str:
+    """The last assistant message's text in a Claude Code transcript (jsonl)."""
+    try:
+        lines = Path(transcript).read_text().splitlines()
+    except Exception:
+        return ""
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except Exception:
+            continue
+        if e.get("type") != "assistant":
+            continue
+        parts = [c.get("text", "") for c in e.get("message", {}).get("content", []) if c.get("type") == "text"]
+        text = "\n".join(p for p in parts if p.strip())
+        if text.strip():
+            return text
+    return ""
+
+
+def headline(text: str) -> str:
+    for line in text.splitlines():
+        s = re.sub(r"[*_`#>]+", "", line).strip(" -═")
+        if s:
+            return s[:160]
+    return ""
+
+
+def cmd_hook_stop(_a: argparse.Namespace) -> None:
+    """One message per session, replaced each turn: the turn's first line, and its last
+    question when it ends with one. Explicit posts are left alone."""
+    try:
+        hook = json.load(sys.stdin)
+    except Exception:
+        hook = {}
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    if not terminal or hook.get("stop_hook_active"):
+        return
+    text = hook.get("last_assistant_message") or last_text(hook.get("transcript_path", ""))
+    if not text.strip():
+        return
+    last = [l.strip() for l in text.strip().splitlines() if l.strip()][-1]
+    asks = last.endswith("?")
+    m = base("question" if asks else "update", headline(text), hook.get("cwd") or os.getcwd())
+    if asks and headline(last) != m["text"]:
+        m["detail"] = headline(last)
+    name = f"session-{terminal}.json"
+    m["id"] = Path(name).stem
+    m["session"] = hook.get("session_id")
+    write(m, name)
+
+
+def cmd_hook_notify(_a: argparse.Namespace) -> None:
+    """Claude Code Notification hook: the session waits for a permission or an answer."""
+    try:
+        hook = json.load(sys.stdin)
+    except Exception:
+        hook = {}
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    text = (hook.get("message") or "").strip()
+    if not terminal or not text:
+        return
+    # Claude's idle reminder: the Stop hook's headline already says what it waits for.
+    if "waiting for your input" in text.lower():
+        return
+    m = base("blocked", text[:160], hook.get("cwd") or os.getcwd())
+    name = f"session-{terminal}.json"
+    m["id"] = Path(name).stem
+    m["session"] = hook.get("session_id")
+    write(m, name)
+
+
+def find(id_: str) -> Path:
+    p = INBOX / f"{id_}.json"
+    if not p.exists():
+        sys.exit(f"no message {id_}")
+    return p
+
+
+def cmd_ls(_a: argparse.Namespace) -> None:
+    for _p, m in messages():
+        flag = " " if m.get("read") else "*"
+        who = m.get("feature") or m.get("project") or ""
+        print(f"{flag} {m.get('at', '')[:16]} {m.get('kind', ''):8} {who:24} {m.get('text', '')}  [{m.get('id')}]")
+
+
+def cmd_read(a: argparse.Namespace) -> None:
+    p = find(a.id)
+    m = json.loads(p.read_text())
+    m["read"] = True
+    write(m, p.name)
+
+
+def cmd_rm(a: argparse.Namespace) -> None:
+    find(a.id).unlink()
+
+
+def cmd_prune(a: argparse.Namespace) -> None:
+    cutoff = time.time() - a.days * 86400
+    for p, m in messages():
+        at = datetime.fromisoformat(m.get("at", now())).timestamp()
+        if m.get("read") and at < cutoff:
+            p.unlink()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("post", help="drop a message in the inbox")
+    p.add_argument("text")
+    p.add_argument("--kind", choices=KINDS, default="update")
+    p.add_argument("--link", action="append", help="URL to open: PR, work item, pipeline run (repeatable)")
+    p.add_argument("--report", help="a file with the details")
+    p.add_argument("--feature", help="default: the worktree's folder name")
+    p.add_argument("--project", help="default: the main checkout's folder name")
+    p.set_defaults(fn=cmd_post)
+    sub.add_parser("ls").set_defaults(fn=cmd_ls)
+    for name, fn in (("read", cmd_read), ("rm", cmd_rm)):
+        s = sub.add_parser(name)
+        s.add_argument("id")
+        s.set_defaults(fn=fn)
+    s = sub.add_parser("prune")
+    s.add_argument("--days", type=float, default=7)
+    s.set_defaults(fn=cmd_prune)
+    sub.add_parser("hook-stop").set_defaults(fn=cmd_hook_stop)
+    sub.add_parser("hook-notify").set_defaults(fn=cmd_hook_notify)
+    a = ap.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()
