@@ -12,7 +12,7 @@ Every session reports to one Inbox in Herdr's sidebar. There is no orchestrator 
 | `herdr-app/mods/inbox` | `~/.config/herdr-app/mods/inbox` | Sidebar mod that draws the inbox. A click jumps to the session's terminal, a chip opens its link. |
 | `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod. Each Claude agent is drawn as its space's critter, animated by state. |
 | `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, and the Claude tab icon. |
-| `critters/` | not installed | `figures.json` (the 19 figures as bitmaps), `make.py` (extracts and animates them) and `preview.gif`. |
+| `critters/` | not installed | `figures.json` (the 19 figures as bitmaps), `make.py` (extracts and animates them), and `demo.py` with its `demo.gif`. |
 | `herdr-app/layouts/inbox.json` | `~/.config/herdr-app/layouts/inbox.json` | Layout cloned from `main`: spaces and peon agents in the left sidebar, the inbox as a 340 px column on the right. |
 | `herdr-app/keys.json` | `~/.config/herdr-app/keys.json` | Key bindings. Adds `cmd-g` for lazygit on the right. |
 | `herdr-app/programs.json` | `~/.config/herdr-app/programs.json` | The sprite icon for `claude`. |
@@ -45,16 +45,17 @@ herdr-app shot /tmp/herdr.png                       # see the window
 
 ## Critters
 
-![critters](critters/preview.gif)
+![critters](critters/demo.gif)
 
-Columns are the 19 critters; rows are idle, working, blocked and done.
+There are 19 critters. To see them all, numbered, in every state, run `uv run critters/make.py preview <dir>` and open `<dir>/critters.gif`.
+Each critter moves in one of a few styles per state, picked by its number, so neighbours in the list move differently.
 
 | State | What it does |
 |---|---|
-| idle | blinks now and then, looks around (head and eyes turn) and shrugs; 60 frames at 5 a second |
-| working | runs in place, arms pumping, a puff of dust billowing out at each step; 8 frames at 10 a second |
-| blocked | hops with both arms waving and a red `!` blinking; 12 frames |
-| done | dances from hip to hip, arms up, with sparkles; 32 frames |
+| idle | blinks now and then and looks around (head and eyes turn); then shrugs, stretches with arms up, or rises on its toes. 60 frames at 5 a second |
+| working | runs in place with arms pumping, knees high, or arms flailing overhead; dust puffs out from each landing foot. 8 frames at 10 a second |
+| blocked | hops waving both arms, or bobs flapping one arm, with a red `!` blinking. 12 frames |
+| done | sways from hip to hip, hops with both arms up, or waves one arm and then the other; with sparkles. 32 frames |
 
 Each space gets its own critter, stored in Herdr's shared state under `critters`.
 To change the art or the moves, edit `critters/make.py`, then run `uv run critters/make.py render`.
