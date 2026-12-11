@@ -29,9 +29,11 @@ const answerLabel = (word, picks) => {
 // a word or number (v0.1.113, PR.md) doesn't end it; clicking the card shows the rest.
 const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
 const UPDATES_SHOWN = 25;
-// The empty inbox: a keep under the moon, made by critters/emblem.py (30 x 19 pixels, 4 frames).
-const EMBLEM = "sprite/emblem/7091dc0c"; // set by critters/emblem.py
-const EMBLEM_W = 30, EMBLEM_H = 19, EMBLEM_FRAMES = 4;
+// The empty inbox: a small fantasy scene, a different one each time it empties.
+// Made by critters/emblem.py (30 x 20 pixels, 4 frames each), which also sets these two.
+const EMBLEM = "sprite/emblem/379389f8"; // set by critters/emblem.py
+const SCENES = [["keep", "All quiet in the keep"], ["camp", "The camp sleeps by the fire"], ["owl", "The owl keeps watch"]]; // set by critters/emblem.py: [name, caption]
+const EMBLEM_W = 30, EMBLEM_H = 20, EMBLEM_FRAMES = 4;
 const ANSWERS = ["go", "no"];
 const WAITING = new Set(["done", "idle"]); // its turn is over: not working, no dialog open
 
@@ -104,8 +106,9 @@ export default class Inbox extends View {
     });
     // Only the "5m ago" labels change with time.
     cx.timer.every(60000, (cx) => cx.notify());
-    // The keep's banner and stars, only while the inbox is empty.
+    // The empty inbox's scene and its frames, only while the inbox is empty.
     this.frame = 0;
+    this.scene = Math.floor(Math.random() * SCENES.length);
     cx.timer.every(600, (cx) => { if (this.quiet) { this.frame = (this.frame + 1) % EMBLEM_FRAMES; cx.notify(); } });
     // Redraw when a session starts or stops working, for its spinner.
     this.working = "";
@@ -280,14 +283,15 @@ export default class Inbox extends View {
       .child(label);
   }
 
-  // Nothing needs you and nothing runs: the keep, with every frame mounted and one shown,
-  // so the banner never flashes empty while a frame loads.
+  // Nothing needs you and nothing runs: a scene, with every frame mounted and one shown,
+  // so nothing flashes empty while a frame loads.
   emblem(t) {
     const w = EMBLEM_W * 3, h = EMBLEM_H * 3;
+    const [name, caption] = SCENES[this.scene];
     return v_flex().w_full().items_center().pt(28).pb(12).gap(10)
       .child(div().relative().w(w).h(h).flex_none().children(Array.from({ length: EMBLEM_FRAMES }, (_, k) =>
-        image(`${EMBLEM}/${k}.png`).absolute().top(0).left(0).w(w).h(h).opacity(k === this.frame ? 1 : 0))))
-      .child(div().text_size(12.5).text_color(t.muted).child("All quiet in the keep"))
+        image(`${EMBLEM}/${name}-${k}.png`).absolute().top(0).left(0).w(w).h(h).opacity(k === this.frame ? 1 : 0))))
+      .child(div().text_size(12.5).text_color(t.muted).child(caption))
       .child(div().px(16).text_size(11.5).text_color(t.dim).text_center().child("Sessions report here when they need you or finish."));
   }
 
@@ -325,11 +329,14 @@ export default class Inbox extends View {
     const needs = this.messages.filter((m) => kindOf(m).needs && !working(m));
     const updates = this.messages.filter((m) => !kindOf(m).needs && !working(m));
     const unread = this.messages.filter((m) => !m.read).length;
-    this.quiet = false; // set below; the folded sidebar shows no keep, so it needs no frames
+    this.quiet = false; // set below; the folded sidebar shows no scene, so it needs no frames
     if ((this.size?.width ?? 999) < 120) return this.compact(t, unread, needs, ctx);
 
     const shownUpdates = this.showRead ? updates : updates.filter((m) => !m.read);
-    this.quiet = needs.length === 0 && running.length === 0 && shownUpdates.length === 0;
+    const quiet = needs.length === 0 && running.length === 0 && shownUpdates.length === 0;
+    if (quiet && this.wasBusy) this.scene = (this.scene + 1) % SCENES.length;
+    this.wasBusy = !quiet;
+    this.quiet = quiet;
     const hiddenRead = updates.length - shownUpdates.length;
     // Cards that can be answered now: from a live session whose turn is over, and only its
     // newest card, since Go answers what the session said last.
