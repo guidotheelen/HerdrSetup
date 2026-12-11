@@ -4,7 +4,6 @@
 // A click on a message goes to its session's terminal; a chip opens its link or report.
 // A card that needs you, from a session waiting for its answer, has Go and No buttons that
 // type `go` or `no` into that session (`hc send`, which waits if you are mid-draft there).
-// Its icon is a checkbox: tick several and answer them all at once from the heading.
 // When the reply offered options, they are listed to tick: Go then sends `2b go` for each.
 
 import { View, div, svg, image } from "gpui-kit";
@@ -87,7 +86,6 @@ export default class Inbox extends View {
     this.showRead = false;
     this.hovered = null;
     this.answers = new Map(); // card id -> "sending go", "sent go", or an error
-    this.selected = new Set(); // ticked card ids
     this.picks = new Map(); // card id -> ticked option codes
     cx.spawn(async (cx) => {
       await exec("mkdir", ["-p", this.dir]);
@@ -155,7 +153,6 @@ export default class Inbox extends View {
 
   // Types the answer into the card's session and presses enter.
   answer(m, word, cx) {
-    this.selected.delete(m.id);
     const picks = [...(this.picks.get(m.id) ?? [])].sort();
     this.picks.delete(m.id);
     word = picks.length ? picks.map((code) => `${code} ${word}`).join(" ") : word;
@@ -214,24 +211,14 @@ export default class Inbox extends View {
     const hovered = this.hovered === m.id;
     const answer = this.answers.get(m.id);
     const askable = ctx.askable.has(m.id);
-    const ticked = this.selected.has(m.id);
-    // A ticked card is answered from the heading; so is every card while any is ticked.
-    const buttons = askable && this.selected.size === 0;
     const picked = [...(this.picks.get(m.id) ?? [])].sort();
-    const icon = askable
-      ? div().id(`t-${m.id}`).size(14).flex_none().rounded(3).flex().items_center().justify_center().cursor_pointer()
-        .when(ticked, (el) => el.bg(t.accent))
-        .when(!ticked, (el) => el.border(1.5).border_color(color).hover((s) => s.bg(t.hover)))
-        .on_click((_e, cx) => { cx.stop_propagation(); if (ticked) this.selected.delete(m.id); else this.selected.add(m.id); cx.notify(); })
-        .when(ticked, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(11).text_color(t.background)))
-      : svg(`${ICONS}/${k.icon}.svg`).size(14).flex_none().text_color(color);
     return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2).rounded(6)
       .bg(m.read ? "#00000000" : t.raised).cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_hover((on, cx) => { if (on) this.hovered = m.id; else if (this.hovered === m.id) this.hovered = null; cx.notify(); })
       .on_click((_e, cx) => { this.open(m, live); cx.notify(); })
       .child(h_flex().gap(7).items_center()
-        .child(icon)
+        .child(svg(`${ICONS}/${k.icon}.svg`).size(14).flex_none().text_color(color))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .when(agent?.status === "working", (el) => el.child(
           svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
@@ -246,7 +233,7 @@ export default class Inbox extends View {
       .when(Boolean(m.detail) && askable, (el) => el.child(div().pl(21).pt(3).text_size(12.5).text_color(t.foreground).child(m.detail)))
       .when(chips.length > 0, (el) => el.child(h_flex().pl(21).pt(2).gap(4).flex_wrap().children(chips.map(chip))))
       .when(askable && (m.options?.length ?? 0) > 1, (el) => el.child(this.optionList(m, t)))
-      .when(buttons, (el) => el.child(h_flex().pl(21).pt(4).gap(6).children(ANSWERS.map((w, i) =>
+      .when(askable, (el) => el.child(h_flex().pl(21).pt(4).gap(6).children(ANSWERS.map((w, i) =>
         this.button(`a-${m.id}-${w}`, answerLabel(w, picked), i === 0, t, (cx) => this.answer(m, w, cx))))))
       .when(Boolean(answer), (el) => el.child(div().pl(21).pt(2).text_size(11).truncate()
         .text_color(answer?.startsWith("not sent") ? t.blocked : t.dim).child(answer)));
@@ -282,11 +269,10 @@ export default class Inbox extends View {
       .child(label);
   }
 
-  heading(label, count, t, color, actions) {
+  heading(label, count, t, color) {
     return h_flex().px(8).pt(6).gap(6).items_center().text_size(11).font_semibold()
       .child(div().text_color(color ?? t.muted).child(label))
-      .child(div().flex_1().text_color(t.dim).child(String(count)))
-      .when(Boolean(actions), (el) => el.children(actions ?? []));
+      .child(div().text_color(t.dim).child(String(count)));
   }
 
   // The sidebar folded to icons: one button with the unread count, to the oldest unread question.
@@ -324,10 +310,6 @@ export default class Inbox extends View {
     // Cards that can be answered now: from a live session whose turn is over.
     ctx.askable = new Set(needs.filter((m) => m.terminal && ctx.live.has(m.terminal) && !this.answers.has(m.id)
       && WAITING.has(ctx.agents.get(m.terminal)?.status)).map((m) => m.id));
-    for (const id of this.selected) if (!ctx.askable.has(id)) this.selected.delete(id);
-    const picked = needs.filter((m) => this.selected.has(m.id));
-    const batch = picked.length ? ANSWERS.map((w, i) => this.button(`all-${w}`, `${w === "go" ? "Go" : "No"} on ${picked.length} card${picked.length === 1 ? "" : "s"}`, i === 0, t,
-      (cx) => { for (const m of picked) this.answer(m, w, cx); })) : null;
     const sortNeeds = [...needs].sort((a, b) => Number(a.read) - Number(b.read) || (b.at ?? "").localeCompare(a.at ?? ""));
 
     return v_flex().id("inbox").size_full().gap(2).text_size(12.8)
@@ -343,7 +325,7 @@ export default class Inbox extends View {
         .when(Boolean(this.error), (el) => el.child(div().px(8).text_size(11.5).text_color(t.blocked).child(`Inbox unreadable: ${this.error}`)))
         .when(this.messages.length === 0, (el) => el.child(div().px(8).pt(4).text_size(12).text_color(t.dim)
           .child("Nothing yet. Sessions post here with `inbox post`, and each Claude turn's headline lands here.")))
-        .when(needs.length > 0, (el) => el.child(this.heading("Needs you", needs.filter((m) => !m.read).length || needs.length, t, t.blocked, batch))
+        .when(needs.length > 0, (el) => el.child(this.heading("Needs you", needs.filter((m) => !m.read).length || needs.length, t, t.blocked))
           .children(sortNeeds.map((m) => this.row(m, t, ctx))))
         .when(running.length > 0, (el) => el.child(this.heading("Running", running.length, t, t.working))
           .children(running.map((m) => this.row(m, t, ctx))))
