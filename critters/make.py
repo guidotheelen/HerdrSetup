@@ -106,18 +106,23 @@ def extract(sheet: str) -> None:
 # ── anatomy ──────────────────────────────────────────────────────────────────────────
 
 # Figures whose head reaches lower than the body plan says: figure -> rows of head.
-HEAD_ROWS: dict[int, int] = {}
+# 22 is mostly horned skull, 23 a small imp with a big head, 25 horns over a short body.
+HEAD_ROWS = {22: 9, 23: 9, 25: 6}
 # Eyes drawn as pixels rather than holes: figure -> pixels, switched off for a blink.
 # 1 has one big eye in the middle of its swirly head.
 EYES = {1: {(5, 2), (6, 2), (5, 3), (6, 3)}}
 # Head pixels that sit on the shoulders, so they stay put when the head moves: figure -> pixels.
 # 3 has a point on each shoulder.
 STILL = {3: {(0, 6), (11, 6)}}
+# A weapon held in the right hand: figure -> which pixels belong to it. It moves stiffly with
+# that hand, which then never swings overhead, so the weapon stays upright and in hand.
+PROPS = {20: lambda x, y: x >= 10, 21: lambda x, y: x >= 10,
+         23: lambda x, y: x >= 9 or y <= 2, 24: lambda x, y: x >= 10}
 
 
 class Figure:
     def __init__(self, rows: list[str], head_rows: int | None = None, eyes: set | None = None,
-                 still: set | None = None):
+                 still: set | None = None, prop=None):
         self.rows = rows
         self.h, self.w = len(rows), len(rows[0])
         self.head_rows = head_rows or self.h - 8
@@ -128,12 +133,15 @@ class Figure:
         cx = self.w // 2
         band = range(cx - 3, cx + 3)
         self.head, self.torso, self.arm_l, self.arm_r, self.leg_l, self.leg_r = (set() for _ in range(6))
+        self.prop = set()
         for y, row in enumerate(rows):
             for x, c in enumerate(row):
                 if c != "#":
                     continue
                 p = (x, y)
-                if y < self.head_rows:
+                if prop and prop(x, y):
+                    self.prop.add(p)
+                elif y < self.head_rows:
                     self.head.add(p)
                 elif x not in band:
                     (self.arm_l if x < cx else self.arm_r).add(p)
@@ -149,7 +157,7 @@ class Figure:
 
     def _eyes(self) -> set:
         """Holes of at most 2 pixels enclosed by the head: filling them is a blink."""
-        h_rows = self.h - 8  # the face: eyes are never in hanging ears
+        h_rows = self.head_rows
         inside = {(x, y) for y in range(h_rows) for x in range(self.w) if self.rows[y][x] != "#"}
         outside, stack = set(), [p for p in inside if p[0] in (0, self.w - 1) or p[1] == 0]
         while stack:
@@ -201,6 +209,8 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
     knee      a foot off the ground rises this much more than the body (a high knee)
     """
     px = {}
+    if f.prop and up_r:  # the weapon hand only rises
+        up_r, arm_r = False, -1
     drop = f.squash_row if squash and f.squash_row is not None else None
 
     def row_shift(y):  # rows above a dropped row come down one
@@ -235,6 +245,8 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
             if up:  # mirror the arm about the shoulder row: the curl points up
                 y = 2 * shoulder - y
             put(x + carry[0], y - lift + dy + carry[1] + row_shift(y if not up else shoulder))
+    for x, y in f.prop:
+        put(x + carry[0], y - lift + arm_r + carry[1])
 
     bottom = f.h - 1
     for leg, planted, side in ((f.leg_l, plant_l, -1), (f.leg_r, plant_r, 1)):
@@ -439,7 +451,7 @@ STATES = {"idle": idle, "working": working, "blocked": blocked, "done": done}
 # ── output ───────────────────────────────────────────────────────────────────────────
 
 def figures() -> list[Figure]:
-    return [Figure(rows, HEAD_ROWS.get(n), EYES.get(n), STILL.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
+    return [Figure(rows, HEAD_ROWS.get(n), EYES.get(n), STILL.get(n), PROPS.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
 
 
 def render() -> None:
