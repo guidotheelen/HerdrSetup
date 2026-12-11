@@ -126,7 +126,7 @@ def main(out: Path) -> None:
                 continue
             state, n = data[0], data[1]
             loop = loops[(state, n)]
-            i = (t // 2 + n * 5) % len(loop) if state == "idle" else t % len(loop)
+            i = (t // 2 + n * 5) % len(loop) if state == "idle" else (t + n * 3) % len(loop)
             sprite = loop[i].resize((60, 60), Image.NEAREST)
             img.paste(sprite, (18, y - 3), sprite)
         frames.append(img)

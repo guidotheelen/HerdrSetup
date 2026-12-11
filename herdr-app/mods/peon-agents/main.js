@@ -80,7 +80,7 @@ function icon(p, size, color) {
 // blinking, looking around and shrugging when idle. Each space has its own critter.
 // Frames are made by critters/make.py into ~/.config/herdr-app/sprite/critters/<version>/<nn>/:
 // 60 px for 30 pt, and s/ at 40 px for 20 pt, so the pixels stay whole on Retina.
-const SPRITES = "sprite/critters/38aa9ffd"; // set by critters/make.py render
+const SPRITES = "sprite/critters/76243240"; // set by critters/make.py render
 const FRAMES = { idle: 60, working: 8, blocked: 12, done: 32 }; // as in critters/make.py
 const CRITTERS = 26;
 const IDLE_EVERY = 2; // idle frames advance every 2nd tick: 5 per second, so a blink is quick
@@ -94,7 +94,8 @@ const critterOf = (space) => stored(space) ?? hash(space) % CRITTERS;
 function peon(status, tick, size, space) {
   const state = FRAMES[status] ? status : "idle";
   const n = critterOf(space);
-  const i = state === "idle" ? (Math.floor(tick / IDLE_EVERY) + n * 5) % FRAMES.idle : tick % FRAMES[state];
+  // Each critter starts its loop at its own frame, so no two run or dance in step.
+  const i = state === "idle" ? (Math.floor(tick / IDLE_EVERY) + n * 5) % FRAMES.idle : (tick + n * 3) % FRAMES[state];
   return stack(`${SPRITES}/${String(n).padStart(2, "0")}/${size <= 20 ? "s/" : ""}${state}`, FRAMES[state], i, size);
 }
 // Every frame of the loop stays mounted, stacked, and only the current one shows.

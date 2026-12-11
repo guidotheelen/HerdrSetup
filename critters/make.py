@@ -130,7 +130,9 @@ class Figure:
         self.shoulder = max(self.h - 7, self.head_rows)
         # A head that reaches down to the shoulders carries the arms with it.
         self.arms_on_head = self.head_rows > self.h - 8
-        cx = self.w // 2
+        # The body's middle is between the feet: a weapon can make the figure wider on one side.
+        feet = [x for x, c in enumerate(rows[-1]) if c == "#"]
+        self.cx = cx = (min(feet) + max(feet) + 1) // 2
         band = range(cx - 3, cx + 3)
         self.head, self.torso, self.arm_l, self.arm_r, self.leg_l, self.leg_r = (set() for _ in range(6))
         self.prop = set()
@@ -266,7 +268,7 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
 
 def place(f: Figure, px: dict, img: Image.Image) -> tuple[int, int]:
     """Draw a pose with its feet on the ground line; returns the figure's offset."""
-    ox, oy = (CANVAS - f.w) // 2, GROUND - (f.h - 1)
+    ox, oy = CANVAS // 2 - f.cx, GROUND - (f.h - 1)
     for (x, y), c in px.items():
         X, Y = x + ox, y + oy
         if 0 <= X < CANVAS and 0 <= Y < CANVAS:
@@ -293,18 +295,36 @@ def sparkle(img, x, y, size, color):
 # Each returns one image per frame. `seed` (the figure's index) shifts phases so a row
 # of critters never moves in lockstep.
 
+# How many styles each choice has; together 3 x 2 x 3 x 2 x 3 = 108 sets of moves.
+STYLES = {"habit": 3, "look": 2, "working": 3, "blocked": 2, "done": 3}
+
+
+def pick(seed: int, what: str, n: int) -> int:
+    """A critter's style for one choice. Its number times 47 (which shares no factor with
+    108) walks through every set of moves before repeating one, read as one digit per
+    choice: the first 108 critters all differ, each style is used about evenly, and
+    neighbours share few styles. A critter's run says nothing about its dance."""
+    assert STYLES[what] == n
+    code = seed * 47 % 108
+    for name, count in STYLES.items():
+        if name == what:
+            return code % count
+        code //= count
+    raise KeyError(what)
+
+
 def idle(f: Figure, seed: int) -> list[Image.Image]:
     """60 frames at 5 per second (12 s): it blinks now and then, looks right, looks left
     (head and eyes turn), and shrugs (shoulders up, head sunk between them). Each critter
     starts at a different frame (see the mods), so they never blink together.
     Critters differ in habit: some look left first, and where others shrug, some stretch
     (arms overhead) and some rise on their toes."""
-    habit = seed % 3
+    habit = pick(seed, "habit", 3)
     shrug = [dict(arm_l=-1, arm_r=-1, head=(0, 1)),           # shoulders up, head sunk
              dict(up_l=True, up_r=True, head=(0, -1)),          # a stretch
              dict(lift=1, plant_l=True, plant_r=True)][habit]   # up on its toes
     right, left = dict(head=(1, 0), look=1), dict(head=(-1, 0), look=-1)
-    if seed % 2:
+    if pick(seed, "look", 2):
         right, left = left, right
     blink = dict(blink=True)
     script = {10: blink, 42: blink}
@@ -338,7 +358,7 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
              (1, False, True, 1, -1, 0)]
     # Critters run in their own style: arms pumping (as above), high knees, or arms
     # flailing overhead in a hurry.
-    style = seed % 3
+    style = pick(seed, "working", 3)
     frames = []
     for i, (lift, pl, pr, al, ar, knee) in enumerate(steps):
         img = Image.new("RGBA", (CANVAS, CANVAS))
@@ -380,20 +400,26 @@ def working(f: Figure, seed: int) -> list[Image.Image]:
     return frames
 
 
+def alert_x(f: Figure) -> int:
+    """Where the ! goes: over the right shoulder, or the left one when a weapon is there."""
+    return 1 if f.prop else CANVAS - 2 if f.w < 16 else CANVAS - 1
+
+
 def blocked(f: Figure, seed: int) -> list[Image.Image]:
     """12 frames at 10 per second: hopping up and down with both arms waving overhead,
     a squash on every landing, and a red ! blinking over its shoulder. Every other
     critter instead bobs on the spot, waving one arm overhead."""
-    hop = [0, 1, 2, 3, 3, 2, 1, 0, 0, 1, 1, 0] if seed % 2 == 0 else [0, 1, 1, 0] * 3
+    bob = pick(seed, "blocked", 2)
+    hop = [0, 1, 2, 3, 3, 2, 1, 0, 0, 1, 1, 0] if not bob else [0, 1, 1, 0] * 3
     frames = []
     for i, lift in enumerate(hop):
         img = Image.new("RGBA", (CANVAS, CANVAS))
-        if seed % 2:
+        if bob:
             arm = i % 2 == 0  # one arm up, flapping
             ox, oy = place(f, pose(f, lift=lift, up_r=True, arm_r=-1 if arm else 0,
                                    plant_l=True, plant_r=True, squash=i % 4 == 3), img)
             if i % 6 < 4:
-                x = CANVAS - 2 if f.w < 16 else CANVAS - 1
+                x = alert_x(f)
                 for y in (1, 2, 3):
                     img.putpixel((x, y), ALERT)
                 img.putpixel((x, 5), ALERT)
@@ -407,7 +433,7 @@ def blocked(f: Figure, seed: int) -> list[Image.Image]:
         if landing:  # impact lines either side of the feet
             dot(img, ox - 1, GROUND, DUST); dot(img, ox + f.w, GROUND, DUST)
         if i % 6 < 4:  # the !
-            x = CANVAS - 2 if f.w < 16 else CANVAS - 1
+            x = alert_x(f)
             for y in (1, 2, 3):
                 img.putpixel((x, y), ALERT)
             img.putpixel((x, 5), ALERT)
@@ -425,8 +451,8 @@ def done(f: Figure, seed: int) -> list[Image.Image]:
     bounce = [0, 0, 1, 1, 1, 0, 0, 0]  # one beat: dip, rise, hold, settle
     beats = [[(-1, L), (1, R), (-1, L), (0, BOTH)],
              [(0, BOTH)] * 4,
-             [(0, L), (1, L), (0, R), (-1, R)]][seed % 3]
-    if seed % 3 == 1:
+             [(0, L), (1, L), (0, R), (-1, R)]][dance := pick(seed, "done", 3)]
+    if dance == 1:
         bounce = [0, 1, 2, 2, 1, 0, 0, 0]  # a proper hop
     moves = [(hips, lift, dict(move, squash=k == 0))
              for hips, move in beats for k, lift in enumerate(bounce)]
@@ -531,7 +557,7 @@ def preview(dest: str) -> None:
         for r in range(len(figs)):
             for c, s in enumerate(cols):
                 fr = all_frames[(r, s)]
-                i = ((t // 2) + r * 5) % len(fr) if s == "idle" else t % len(fr)
+                i = ((t // 2) + r * 5) % len(fr) if s == "idle" else (t + r * 3) % len(fr)
                 sheet.alpha_composite(fr[i].resize((CANVAS * k, CANVAS * k), Image.NEAREST), (r * cell, top + c * cell))
         shots.append(sheet.convert("RGB"))
     shots[0].save(out / "critters.gif", save_all=True, append_images=shots[1:], duration=100, loop=0)
