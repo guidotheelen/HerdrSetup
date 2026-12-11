@@ -223,6 +223,10 @@ def read_hook() -> dict:
         return {}
 
 
+# Questions that offer to do something, answered with Go or No; any other question gets Yes or No.
+OFFER = re.compile(r"(shall|should|can|may) (i|we)\b|(do you )?want me to\b|ok(ay)? (to|if i)\b", re.I)
+
+
 def write_session(hook: dict, terminal: str, kind: str, text: str, **extra) -> None:
     """The session's one message (session-<terminal>.json), replaced on every write."""
     m = base(f"session-{terminal}", kind, text, hook.get("cwd") or os.getcwd())
@@ -246,6 +250,8 @@ def cmd_hook_stop(_a: argparse.Namespace) -> None:
     extra = {"detail": headline(last)} if asks and headline(last) != first else {}
     if asks and (opts := options(text)):
         extra["options"] = opts
+    if asks and not OFFER.search(last):
+        extra["answers"] = ["yes", "no"]  # a question about a fact, not an offer to act on
     write_session(hook, terminal, "question" if asks else "update", first, **extra)
     if since := turn_start(hook.get("transcript_path", "")):
         close_answered(terminal, since)

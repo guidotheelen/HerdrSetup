@@ -22,8 +22,8 @@ const KINDS = {
 const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
 // What a button sends, in words: "Go", or "Go with 2a, 2c" when options are ticked.
 const answerLabel = (word, picks) => {
-  const w = word === "go" ? "Go" : "No";
-  return picks.length ? `${w} ${word === "go" ? "with" : "to"} ${picks.join(", ")}` : w;
+  const w = word[0].toUpperCase() + word.slice(1);
+  return picks.length ? `${w} ${word === "no" ? "to" : "with"} ${picks.join(", ")}` : w;
 };
 // Only the first sentence: "Merged. CI is green and…" shows as "Merged". A full stop inside
 // a word or number (v0.1.113, PR.md) doesn't end it; clicking the card shows the rest.
@@ -34,7 +34,7 @@ const UPDATES_SHOWN = 25;
 const EMBLEM = "sprite/emblem/379389f8"; // set by critters/emblem.py
 const SCENES = [["keep", "All quiet in the keep"], ["camp", "The camp sleeps by the fire"], ["owl", "The owl keeps watch"]]; // set by critters/emblem.py: [name, caption]
 const EMBLEM_W = 30, EMBLEM_H = 20, EMBLEM_FRAMES = 4;
-const ANSWERS = ["go", "no"];
+const ANSWERS = ["go", "no"]; // for an offer; a card with `answers` (yes/no for a plain question) says its own
 const WAITING = new Set(["done", "idle"]); // its turn is over: not working, no dialog open
 
 // A short name for a link: "PR #3817", "work item 24955", "run 8812", else the host.
@@ -247,7 +247,7 @@ export default class Inbox extends View {
       .when(Boolean(m.detail) && askable, (el) => el.child(div().pl(21).pt(3).text_size(12.5).text_color(t.foreground).child(m.detail)))
       .when(chips.length > 0, (el) => el.child(h_flex().pl(21).pt(2).gap(4).flex_wrap().children(chips.map(chip))))
       .when(askable && (m.options?.length ?? 0) > 1, (el) => el.child(this.optionList(m, t)))
-      .when(askable, (el) => el.child(h_flex().pl(21).pt(4).gap(6).children(ANSWERS.map((w, i) =>
+      .when(askable, (el) => el.child(h_flex().pl(21).pt(4).gap(6).children((m.answers ?? ANSWERS).map((w, i) =>
         this.button(`a-${m.id}-${w}`, answerLabel(w, picked), i === 0, t, (cx) => this.answer(m, w, cx))))))
       .when(Boolean(answer), (el) => el.child(div().pl(21).pt(2).text_size(11).truncate()
         .text_color(answer?.startsWith("not sent") ? t.blocked : t.dim).child(answer)));
