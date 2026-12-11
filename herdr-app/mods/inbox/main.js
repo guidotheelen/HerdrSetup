@@ -69,6 +69,8 @@ async function typeNow(terminal, text) {
   }
 }
 
+const turn = (m) => `${m.id}@${m.at}`;
+
 const ago = (iso) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 60) return "now";
@@ -85,8 +87,10 @@ export default class Inbox extends View {
     this.marking = new Set();
     this.showRead = false;
     this.hovered = null;
-    this.answers = new Map(); // card id -> "sending go", "sent go", or an error
-    this.picks = new Map(); // card id -> ticked option codes
+    // Keyed by turn(m): a session's card keeps its id from turn to turn, and an answer
+    // belongs to one question only.
+    this.answers = new Map(); // turn -> "sending go", "sent go", or an error
+    this.picks = new Map(); // turn -> ticked option codes
     cx.spawn(async (cx) => {
       await exec("mkdir", ["-p", this.dir]);
       for (;;) {
@@ -153,19 +157,20 @@ export default class Inbox extends View {
 
   // Types the answer into the card's session and presses enter.
   answer(m, word, cx) {
-    const picks = [...(this.picks.get(m.id) ?? [])].sort();
-    this.picks.delete(m.id);
+    const key = turn(m);
+    const picks = [...(this.picks.get(key) ?? [])].sort();
+    this.picks.delete(key);
     word = picks.length ? picks.map((code) => `${code} ${word}`).join(" ") : word;
-    this.answers.set(m.id, `sending ${word}`);
+    this.answers.set(key, `sending ${word}`);
     this.markRead(m);
     cx.spawn(async (cx) => {
       if (await typeNow(m.terminal, word)) {
-        this.answers.set(m.id, `sent ${word}`);
+        this.answers.set(key, `sent ${word}`);
         return cx.notify();
       }
       // Up to two minutes: hc holds the send while you have a half-typed draft in that terminal.
       const r = await exec("hc", ["send", m.terminal, word], { timeout: 120000 }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
-      this.answers.set(m.id, r.code === 0 ? `sent ${word}` : `not sent: ${(r.stderr || r.stdout || "hc failed").trim().split("\n")[0]}`);
+      this.answers.set(key, r.code === 0 ? `sent ${word}` : `not sent: ${(r.stderr || r.stdout || "hc failed").trim().split("\n")[0]}`);
       cx.notify();
     });
   }
@@ -209,9 +214,9 @@ export default class Inbox extends View {
       .child(x.label);
 
     const hovered = this.hovered === m.id;
-    const answer = this.answers.get(m.id);
+    const answer = this.answers.get(turn(m));
     const askable = ctx.askable.has(m.id);
-    const picked = [...(this.picks.get(m.id) ?? [])].sort();
+    const picked = [...(this.picks.get(turn(m)) ?? [])].sort();
     return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2).rounded(6)
       .bg(m.read ? "#00000000" : t.raised).cursor_pointer()
       .hover((s) => s.bg(t.hover))
@@ -241,7 +246,7 @@ export default class Inbox extends View {
 
   // The options a reply offered, each a line to tick; the recommended one says so.
   optionList(m, t) {
-    const picks = this.picks.get(m.id) ?? new Set();
+    const picks = this.picks.get(turn(m)) ?? new Set();
     return v_flex().pl(21).pt(4).gap(3).children(m.options.map((o) => {
       const on = picks.has(o.code);
       return h_flex().id(`o-${m.id}-${o.code}`).gap(6).items_center().cursor_pointer()
@@ -249,7 +254,7 @@ export default class Inbox extends View {
           cx.stop_propagation();
           const set = new Set(picks);
           if (on) set.delete(o.code); else set.add(o.code);
-          this.picks.set(m.id, set);
+          this.picks.set(turn(m), set);
           cx.notify();
         })
         .child(div().size(12).flex_none().rounded(3).flex().items_center().justify_center()
@@ -308,7 +313,7 @@ export default class Inbox extends View {
     const shownUpdates = this.showRead ? updates : updates.filter((m) => !m.read);
     const hiddenRead = updates.length - shownUpdates.length;
     // Cards that can be answered now: from a live session whose turn is over.
-    ctx.askable = new Set(needs.filter((m) => m.terminal && ctx.live.has(m.terminal) && !this.answers.has(m.id)
+    ctx.askable = new Set(needs.filter((m) => m.terminal && ctx.live.has(m.terminal) && !this.answers.has(turn(m))
       && WAITING.has(ctx.agents.get(m.terminal)?.status)).map((m) => m.id));
     const sortNeeds = [...needs].sort((a, b) => Number(a.read) - Number(b.read) || (b.at ?? "").localeCompare(a.at ?? ""));
 
