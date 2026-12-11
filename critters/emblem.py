@@ -216,7 +216,7 @@ def owl(c: Canvas) -> None:
         ".*......................................",
         "...........................*............",
     ])
-    c.art(30, 1, [  # a thin crescent, lighting the owl's right edge
+    c.art(30, 1, [  # a thin crescent
         "...####..",
         ".....###.",
         "......###",
@@ -227,7 +227,7 @@ def owl(c: Canvas) -> None:
         ".....###.",
         "...####..",
     ])
-    shape = [  # a silhouette: dim, with only its moonlit edge and its eyes bright
+    shape = [  # white, under a crescent
         "#................#",
         "##..............##",
         ".###..........###.",
@@ -251,20 +251,16 @@ def owl(c: Canvas) -> None:
         "....#.#....#.#....",
         "...#.#.#..#.#.#...",
     ]
-    body = []
-    for row in shape:
-        lit = row.rfind("#")
-        body.append("".join("#" if x == lit else "+" if ch == "#" else "." for x, ch in enumerate(row)))
-    body[0] = "#" + body[0][1:]  # moonlight on both ear tips
-    c.art(11, 1, body)
-    # Narrow glowing eyes with slit pupils, angled into a glare; a slow blink to a sliver in frame 3.
-    eyes = [(13, ["..####", "###.##", ".####."]), (21, ["####..", "##.###", ".####."])]
-    for ex, rows in eyes:
+    c.art(11, 1, shape)
+    # Black eyes angled into a glare, each with a glimmer at the same spot; a slow blink
+    # to a black line in frame 3.
+    for ex, rows in ((13, ["..####", "######", ".####."]), (21, ["####..", "######", ".####."])):
         if c.i == 3:
-            rows = ["......", rows[1].replace(".", "#"), "......"]
+            rows = ["......", "######", "......"]
         for y, row in enumerate(rows):
             for x, ch in enumerate(row):
-                c.put(ex + x, 8 + y, WHITE if ch == "#" else (0, 0, 0, 0) if 0 < x < 5 and y == 1 else DIM)
+                if ch == "#" and not (c.i != 3 and (x, y) == (3, 1)):
+                    c.put(ex + x, 8 + y, (0, 0, 0, 0))
     c.art(0, 21, [  # a bare branch, its twigs curling up
         "#.....................................#.",
         ".#...................................#..",
