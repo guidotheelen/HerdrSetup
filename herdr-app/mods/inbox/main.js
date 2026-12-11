@@ -10,7 +10,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
-import { agents, spaces, terminals, focused, run, exec, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
+import { agents, spaces, terminals, focused, run, exec, hc, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
 
 const ICONS = "mods/inbox";
 const KINDS = {
@@ -45,6 +45,30 @@ const linkLabel = (url) => {
   if (issue) return `issue #${issue[1]}`;
   try { return new URL(url).host.replace(/^www\./, ""); } catch { return "link"; }
 };
+
+// Types the answer straight into a session whose prompt is empty, as if from the keyboard.
+// `hc send` waits for ~3 s of quiet screen first, and Claude's animated status line keeps
+// it from ever going quiet, so that took a while. False when the prompt holds a draft, can't
+// be found, or the terminal has no pane to type into: then the caller uses hc send.
+async function typeNow(terminal, text) {
+  const r = await hc(["read", terminal]).catch(() => null);
+  if (!r || r.code !== 0) return false;
+  const lines = r.stdout.split("\n");
+  let at = -1;
+  lines.forEach((l, i) => { if (l.startsWith("❯")) at = i; });
+  if (at < 0 || lines[at].slice(1).trim()) return false;
+  for (const l of lines.slice(at + 1)) {
+    if (/^─{3,}/.test(l)) break;
+    if (l.trim()) return false; // a draft over several lines
+  }
+  try {
+    for (const ch of text) run("terminal.send_key", { terminal, keys: ch === " " ? "space" : ch });
+    run("terminal.send_key", { terminal, keys: "enter" });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const ago = (iso) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -138,6 +162,10 @@ export default class Inbox extends View {
     this.answers.set(m.id, `sending ${word}`);
     this.markRead(m);
     cx.spawn(async (cx) => {
+      if (await typeNow(m.terminal, word)) {
+        this.answers.set(m.id, `sent ${word}`);
+        return cx.notify();
+      }
       // Up to two minutes: hc holds the send while you have a half-typed draft in that terminal.
       const r = await exec("hc", ["send", m.terminal, word], { timeout: 120000 }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
       this.answers.set(m.id, r.code === 0 ? `sent ${word}` : `not sent: ${(r.stderr || r.stdout || "hc failed").trim().split("\n")[0]}`);
