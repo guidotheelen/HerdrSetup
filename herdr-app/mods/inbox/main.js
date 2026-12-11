@@ -21,6 +21,11 @@ const KINDS = {
   update: { icon: "update", label: "Update", color: "muted", needs: false },
 };
 const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
+// What a button sends, in words: "Go", or "Go with 2a, 2c" when options are ticked.
+const answerLabel = (word, picks) => {
+  const w = word === "go" ? "Go" : "No";
+  return picks.length ? `${w} ${word === "go" ? "with" : "to"} ${picks.join(", ")}` : w;
+};
 // Only the first sentence: "Merged. CI is green and…" shows as "Merged". A full stop inside
 // a word or number (v0.1.113, PR.md) doesn't end it; clicking the card shows the rest.
 const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
@@ -184,6 +189,7 @@ export default class Inbox extends View {
     const ticked = this.selected.has(m.id);
     // A ticked card is answered from the heading; so is every card while any is ticked.
     const buttons = askable && this.selected.size === 0;
+    const picked = [...(this.picks.get(m.id) ?? [])].sort();
     const icon = askable
       ? div().id(`t-${m.id}`).size(14).flex_none().rounded(3).flex().items_center().justify_center().cursor_pointer()
         .when(ticked, (el) => el.bg(t.accent))
@@ -207,11 +213,13 @@ export default class Inbox extends View {
           .on_click((_e, cx) => { cx.stop_propagation(); this.dismiss(m); cx.notify(); })
           .child("×"))))
       .child(div().pl(21).text_size(12).truncate().text_color(m.read ? t.dim : t.muted).child(firstSentence(m.text)))
-      .when(Boolean(m.detail), (el) => el.child(div().pl(21).text_size(11.5).truncate().text_color(t.dim).child(firstSentence(m.detail))))
+      // On a card you can answer, the question is spelled out in full: it is what Go and No answer.
+      .when(Boolean(m.detail) && !askable, (el) => el.child(div().pl(21).text_size(11.5).truncate().text_color(t.dim).child(firstSentence(m.detail))))
+      .when(Boolean(m.detail) && askable, (el) => el.child(div().pl(21).pt(3).text_size(12.5).text_color(t.foreground).child(m.detail)))
       .when(chips.length > 0, (el) => el.child(h_flex().pl(21).pt(2).gap(4).flex_wrap().children(chips.map(chip))))
       .when(askable && (m.options?.length ?? 0) > 1, (el) => el.child(this.optionList(m, t)))
       .when(buttons, (el) => el.child(h_flex().pl(21).pt(4).gap(6).children(ANSWERS.map((w, i) =>
-        this.button(`a-${m.id}-${w}`, w, i === 0, t, (cx) => this.answer(m, w, cx))))))
+        this.button(`a-${m.id}-${w}`, answerLabel(w, picked), i === 0, t, (cx) => this.answer(m, w, cx))))))
       .when(Boolean(answer), (el) => el.child(div().pl(21).pt(2).text_size(11).truncate()
         .text_color(answer?.startsWith("not sent") ? t.blocked : t.dim).child(answer)));
   }
@@ -238,12 +246,12 @@ export default class Inbox extends View {
     }));
   }
 
-  button(id, word, primary, t, go) {
+  button(id, label, primary, t, go) {
     return div().id(id).flex_none().px(10).py(2).rounded(4).text_size(11.5).font_semibold().cursor_pointer()
       .when(primary, (el) => el.bg(t.accent).text_color(t.background).hover((s) => s.opacity(0.85)))
       .when(!primary, (el) => el.border(1).border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
       .on_click((_e, cx) => { cx.stop_propagation(); go(cx); cx.notify(); })
-      .child(word[0].toUpperCase() + word.slice(1));
+      .child(label);
   }
 
   heading(label, count, t, color, actions) {
@@ -290,7 +298,7 @@ export default class Inbox extends View {
       && WAITING.has(ctx.agents.get(m.terminal)?.status)).map((m) => m.id));
     for (const id of this.selected) if (!ctx.askable.has(id)) this.selected.delete(id);
     const picked = needs.filter((m) => this.selected.has(m.id));
-    const batch = picked.length ? ANSWERS.map((w, i) => this.button(`all-${w}`, `${w} ${picked.length}`, i === 0, t,
+    const batch = picked.length ? ANSWERS.map((w, i) => this.button(`all-${w}`, `${w === "go" ? "Go" : "No"} on ${picked.length} card${picked.length === 1 ? "" : "s"}`, i === 0, t,
       (cx) => { for (const m of picked) this.answer(m, w, cx); })) : null;
     const sortNeeds = [...needs].sort((a, b) => Number(a.read) - Number(b.read) || (b.at ?? "").localeCompare(a.at ?? ""));
 
