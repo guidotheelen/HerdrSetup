@@ -110,7 +110,7 @@ export default class Inbox extends View {
     this.frame = 0;
     this.scene = Math.floor(Math.random() * SCENES.length);
     cx.timer.every(600, (cx) => { if (this.quiet) { this.frame = (this.frame + 1) % EMBLEM_FRAMES; cx.notify(); } });
-    // Redraw when a session starts or stops working, for its spinner.
+    // Redraw when a session starts or stops working: its cards hide while it works.
     this.working = "";
     cx.timer.every(1000, (cx) => {
       const working = agents().filter((a) => a.status === "working").map((a) => a.address).sort().join();
@@ -207,8 +207,7 @@ export default class Inbox extends View {
   row(m, t, ctx) {
     const k = kindOf(m);
     const agent = ctx.agents.get(m.terminal);
-    // Working again: the question was answered, so it no longer calls for attention.
-    const color = agent?.status === "working" ? t.dim : t[k.color] ?? t.muted;
+    const color = t[k.color] ?? t.muted;
     const live = Boolean(m.terminal && ctx.live.has(m.terminal));
     const tabName = agent?.tab_name && !/^\d+$/.test(agent.tab_name) ? agent.tab_name : null;
     const who = tabName || m.feature || agent?.space_name || m.project || "session";
@@ -234,8 +233,6 @@ export default class Inbox extends View {
       .child(h_flex().gap(7).items_center()
         .child(svg(`${ICONS}/${k.icon}.svg`).size(14).flex_none().text_color(color))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
-        .when(agent?.status === "working", (el) => el.child(
-          svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
         .when(!hovered, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at))))
         .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).rounded(4).text_size(13).text_color(t.dim).cursor_pointer()
           .hover((s) => s.text_color(t.foreground).bg(t.raised))
@@ -322,10 +319,10 @@ export default class Inbox extends View {
     const here = focused()?.terminal;
     for (const m of this.messages) if (!m.read && here && m.terminal === here) this.markRead(m);
 
-    // A session that is working again has its answer: its messages wait under Running.
+    // A session that is working again has its answer, and its last update is out of date:
+    // its cards hide until it reports again. The Agents list shows what is running.
     const working = (m) => ctx.agents.get(m.terminal)?.status === "working";
     for (const m of this.messages) if (!m.read && working(m)) this.markRead(m);
-    const running = this.messages.filter(working);
     const needs = this.messages.filter((m) => kindOf(m).needs && !working(m));
     const updates = this.messages.filter((m) => !kindOf(m).needs && !working(m));
     const unread = this.messages.filter((m) => !m.read).length;
@@ -333,7 +330,7 @@ export default class Inbox extends View {
     if ((this.size?.width ?? 999) < 120) return this.compact(t, unread, needs, ctx);
 
     const shownUpdates = this.showRead ? updates : updates.filter((m) => !m.read);
-    const quiet = needs.length === 0 && running.length === 0 && shownUpdates.length === 0;
+    const quiet = needs.length === 0 && shownUpdates.length === 0;
     if (quiet && this.wasBusy) this.scene = (this.scene + 1) % SCENES.length;
     this.wasBusy = !quiet;
     this.quiet = quiet;
@@ -361,8 +358,6 @@ export default class Inbox extends View {
         .when(this.quiet, (el) => el.child(this.emblem(t)))
         .when(needs.length > 0, (el) => el.child(this.heading("Needs you", needs.filter((m) => !m.read).length || needs.length, t, t.blocked))
           .children(sortNeeds.map((m) => this.row(m, t, ctx))))
-        .when(running.length > 0, (el) => el.child(this.heading("Running", running.length, t, t.working))
-          .children(running.map((m) => this.row(m, t, ctx))))
         .when(shownUpdates.length > 0, (el) => el.child(this.heading("Updates", shownUpdates.length, t))
           .children(shownUpdates.slice(0, UPDATES_SHOWN).map((m) => this.row(m, t, ctx))))
         .when(updates.length > 0, (el) => el
