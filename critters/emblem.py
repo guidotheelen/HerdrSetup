@@ -216,18 +216,18 @@ def owl(c: Canvas) -> None:
         ".*......................................",
         "...........................*............",
     ])
-    c.art(30, 1, [  # a full moon behind it
-        "..+++++..",
-        ".+++++++.",
-        "+++.+++++",
-        "+++++++++",
-        "+++++.+++",
-        "++.++++++",
-        "+++++++++",
-        ".+++++++.",
-        "..+++++..",
+    c.art(30, 1, [  # a thin crescent, lighting the owl's right edge
+        "...####..",
+        ".....###.",
+        "......###",
+        "......###",
+        "......###",
+        "......###",
+        "......###",
+        ".....###.",
+        "...####..",
     ])
-    body = [  # round, with big eyes, a small beak and blushing cheeks
+    shape = [  # a silhouette: dim, with only its moonlit edge and its eyes bright
         "#................#",
         "##..............##",
         ".###..........###.",
@@ -239,44 +239,48 @@ def owl(c: Canvas) -> None:
         "##################",
         "##################",
         "##################",
-        "##++###.##.###++##",
-        "########..########",
+        "##################",
         "#.##############.#",
         "#.##############.#",
-        "#.###+#+#+#+#+##.#",
         "#.##############.#",
-        "#.####+#+#+#+###.#",
+        "#.##############.#",
+        "#.##############.#",
         ".#.############.#.",
         "..##############..",
         "...############...",
         "....#.#....#.#....",
         "...#.#.#..#.#.#...",
     ]
-    # Each eye: black with a two-pixel glimmer, closing to a happy ^ in frame 3.
-    open_eye = {(1, 0), (2, 0), (3, 0), (4, 0), (0, 1), (3, 1), (4, 1), (5, 1),
-                (0, 2), (2, 2), (3, 2), (4, 2), (5, 2), (0, 3), (1, 3), (2, 3), (3, 3), (4, 3), (5, 3),
-                (1, 4), (2, 4), (3, 4), (4, 4)}
-    shut_eye = {(2, 1), (3, 1), (1, 2), (4, 2), (0, 3), (5, 3)}
-    for ex in (2, 10):  # duplicated, not mirrored
-        for y in range(5):
-            row = list(body[6 + y])
-            for x in range(6):
-                row[ex + x] = {(True, True): ".", (True, False): "3", (False, True): "7"}.get(
-                    ((x, y) in open_eye, (x, y) in shut_eye), "#")
-            body[6 + y] = "".join(row)
-    c.art(11, 0, body)
-    c.art(0, 21, [  # the branch, with leaves at both ends
-        "..#..................................#..",
-        ".###................................###.",
+    body = []
+    for row in shape:
+        lit = row.rfind("#")
+        body.append("".join("#" if x == lit else "+" if ch == "#" else "." for x, ch in enumerate(row)))
+    body[0] = "#" + body[0][1:]  # moonlight on both ear tips
+    c.art(11, 1, body)
+    # Narrow glowing eyes with slit pupils, angled into a glare; a slow blink to a sliver in frame 3.
+    eyes = [(13, ["..####", "###.##", ".####."]), (21, ["####..", "##.###", ".####."])]
+    for ex, rows in eyes:
+        if c.i == 3:
+            rows = ["......", rows[1].replace(".", "#"), "......"]
+        for y, row in enumerate(rows):
+            for x, ch in enumerate(row):
+                c.put(ex + x, 8 + y, WHITE if ch == "#" else (0, 0, 0, 0) if 0 < x < 5 and y == 1 else DIM)
+    c.art(0, 21, [  # a bare branch, its twigs curling up
+        "#.....................................#.",
+        ".#...................................#..",
         "########################################",
         "...+..#..+.....#.....+....#...+...#..+..",
     ])
+    for x in range(W):  # mist drifting through
+        for y, off in ((19, 0), (20, 5)):
+            if (x + off - 2 * c.i * (1 if y == 19 else -1)) % 10 < 4 and c.img.getpixel((x, y))[3] == 0:
+                c.put(x, y, DIM)
 
 
 SCENES = [
     ("keep", "All quiet in the keep", keep),
     ("camp", "The camp sleeps by the fire", camp),
-    ("owl", "The owl keeps watch", owl),
+    ("owl", "Something keeps watch", owl),
 ]
 
 
