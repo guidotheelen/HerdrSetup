@@ -41,6 +41,10 @@ DIM = (242, 242, 242, 110)
 class Canvas:
     def __init__(self, i: int):
         self.i, self.img, self.stars = i, Image.new("RGBA", (W, H)), 0
+        self.fine = []  # (x, y, w, h, tone) in grid units, drawn after scaling: half pixels
+
+    def half(self, x: float, y: float, w: float, h: float, tone) -> None:
+        self.fine.append((x, y, w, h, tone))
 
     def put(self, x: int, y: int, tone) -> None:
         if 0 <= x < W and 0 <= y < H:
@@ -227,40 +231,43 @@ def owl(c: Canvas) -> None:
         ".....###.",
         "...####..",
     ])
-    shape = [  # white, under a crescent
-        "#................#",
-        "##..............##",
-        ".###..........###.",
+    shape = [  # a snowy owl, with sharp ears: a round head, a speckled body, feathered feet
+        "..#............#..",
+        "..##..........##..",
+        "..###.######.###..",
+        "..##############..",
         ".################.",
-        "##################",
-        "##################",
-        "##################",
-        "##################",
-        "##################",
-        "##################",
-        "##################",
-        "##################",
-        "#.##############.#",
-        "#.##############.#",
-        "#.##############.#",
-        "#.##############.#",
-        "#.##############.#",
+        ".################.",
+        ".################.",
+        ".################.",
+        "..##############..",
+        "...############...",
+        "..##############..",
+        ".################.",
+        "#.###..#########.#",
+        "#.#######..#####.#",
+        "#.##..#######..#.#",
+        "#.#####..#######.#",
+        "#.###..######..#.#",
         ".#.############.#.",
         "..##############..",
         "...############...",
-        "....#.#....#.#....",
+        "...####....####...",
         "...#.#.#..#.#.#...",
     ]
     c.art(11, 1, shape)
-    # Black eyes angled into a glare, each with a glimmer at the same spot; a slow blink
-    # to a black line in frame 3.
-    for ex, rows in ((13, ["..####", "######", ".####."]), (21, ["####..", "######", ".####."])):
+    # Round black eyes, the same shape, each with a glimmer at the same spot; a slow blink
+    # to a black line in frame 3. A small grey beak below them.
+    for ex, rows in ((14, [".###.", "#####", "#####", ".###."]), (21, [".###.", "#####", "#####", ".###."])):
         if c.i == 3:
-            rows = ["......", "######", "......"]
+            rows = [".....", ".....", "#####", "....."]
         for y, row in enumerate(rows):
             for x, ch in enumerate(row):
-                if ch == "#" and not (c.i != 3 and (x, y) == (3, 1)):
-                    c.put(ex + x, 8 + y, (0, 0, 0, 0))
+                if ch == "#" and not (c.i != 3 and (x, y) == (1, 1)):
+                    c.put(ex + x, 6 + y, (0, 0, 0, 0))
+    for x in (19, 20):  # the beak, coming to a point half a pixel wide
+        c.put(x, 10, DIM)
+    c.half(19.5, 11, 1, 0.5, (110, 110, 112, 255))
     c.art(0, 21, [  # a bare branch, its twigs curling up
         "#.....................................#.",
         ".#...................................#..",
@@ -280,12 +287,16 @@ SCENES = [
 ]
 
 
-def frames(draw) -> list[Image.Image]:
+def frames(draw, k: int) -> list[Image.Image]:
+    """The scene's frames at k screen pixels a grid pixel."""
     out = []
     for i in range(FRAMES):
         c = Canvas(i)
         draw(c)
-        out.append(c.img)
+        img = c.img.resize((W * k, H * k), Image.NEAREST)
+        for x, y, w, h, tone in c.fine:
+            ImageDraw.Draw(img).rectangle((x * k, y * k, (x + w) * k - 1, (y + h) * k - 1), fill=tone)
+        out.append(img)
     return out
 
 
@@ -300,7 +311,7 @@ def preview(dest: Path) -> None:
         d = ImageDraw.Draw(sheet)
         for n, (name, caption, draw) in enumerate(SCENES):
             x, y = n % cols * cw, n // cols * ch
-            sheet.alpha_composite(frames(draw)[i].resize((W * k, H * k), Image.NEAREST), (x + 12, y + pad))
+            sheet.alpha_composite(frames(draw, k)[i], (x + 12, y + pad))
             d.text((x + 12, y + 8), f"{n + 1}  {caption}", fill=(200, 200, 200, 255))
         sheets.append(sheet.convert("RGB"))
     sheets[0].save(dest / "emblems.gif", save_all=True, append_images=sheets[1:], duration=600, loop=0)
@@ -316,8 +327,8 @@ def render() -> None:
     d = OUT / version
     d.mkdir(parents=True, exist_ok=True)
     for name, _, draw in SCENES:
-        for i, f in enumerate(frames(draw)):
-            f.resize((W * SCALE, H * SCALE), Image.NEAREST).save(d / f"{name}-{i}.png", optimize=True)
+        for i, f in enumerate(frames(draw, SCALE)):
+            f.save(d / f"{name}-{i}.png", optimize=True)
     text = MOD.read_text()
     new = re.sub(r'const EMBLEM = "[^"]*";', f'const EMBLEM = "sprite/emblem/{version}";', text)
     scenes = json.dumps([[name, caption] for name, caption, _ in SCENES])
