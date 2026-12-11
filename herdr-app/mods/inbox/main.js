@@ -31,7 +31,7 @@ const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace
 const UPDATES_SHOWN = 25;
 // The empty inbox: a small fantasy scene, a different one each time it empties.
 // Made by critters/emblem.py (30 x 20 pixels, 4 frames each), which also sets these two.
-const EMBLEM = "sprite/emblem/95bb5315"; // set by critters/emblem.py
+const EMBLEM = "sprite/emblem/d60f8e33"; // set by critters/emblem.py
 const SCENES = [["keep", "All quiet in the keep"], ["camp", "The camp sleeps by the fire"], ["owl", "The owl keeps watch"]]; // set by critters/emblem.py: [name, caption]
 const EMBLEM_W = 30, EMBLEM_H = 20, EMBLEM_FRAMES = 4;
 const ANSWERS = ["go", "no"]; // for an offer; a card with `answers` (yes/no for a plain question) says its own
