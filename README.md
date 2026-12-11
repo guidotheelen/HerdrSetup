@@ -11,8 +11,8 @@ Every session reports to one Inbox in Herdr's sidebar. There is no orchestrator 
 | `bin/inbox` | `~/.local/bin/inbox` | Messages as JSON files in `~/.herdr/inbox/`. `inbox post` opens a card (or updates the card with the same link), `inbox close` closes cards by id, link or session; also `ls`, `read`, `rm`, `prune`, and the Claude Code `hook-stop` and `hook-notify` hooks. `hook-stop` also closes the session's own question, blocked and link-less review cards once you have replied to it since. |
 | `herdr-app/mods/inbox` | `~/.config/herdr-app/mods/inbox` | Sidebar mod that draws the inbox. A click jumps to the session's terminal, a chip opens its link. A card that needs you, from a session waiting for its answer, has Go and No buttons that type `go` or `no` into it with `hc send`. Tick the options a reply offered to send `2b go`. |
 | `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod. Each Claude agent is drawn as its space's critter, animated by state. |
-| `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, and the Claude tab icon. |
-| `critters/` | not installed | `figures.json` (the 26 figures as bitmaps), `make.py` (extracts and animates them), and `demo.py` with its `demo.gif`. |
+| `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, the empty Inbox's keep, made by `critters/emblem.py`, and the Claude tab icon. |
+| `critters/` | not installed | `figures.json` (the 26 figures as bitmaps), `make.py` (extracts and animates them), `demo.py` with its `demo.gif`, and `emblem.py`, the keep the empty Inbox shows. |
 | `herdr-app/layouts/inbox.json` | `~/.config/herdr-app/layouts/inbox.json` | Layout cloned from `main`: spaces and peon agents in the left sidebar, the inbox as a 340 px column on the right. |
 | `herdr-app/keys.json` | `~/.config/herdr-app/keys.json` | Key bindings. Adds `cmd-g` for lazygit on the right. |
 | `herdr-app/programs.json` | `~/.config/herdr-app/programs.json` | The sprite icon for `claude`. |
