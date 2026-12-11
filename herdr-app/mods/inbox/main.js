@@ -2,6 +2,10 @@
 // Sessions write one JSON file per message to ~/.herdr/inbox/ (`inbox post`, and the
 // Claude Code Stop hook `inbox hook-stop`, which keeps one message per session).
 // A click on a message goes to its session's terminal; a chip opens its link or report.
+// A card that needs you, from a session waiting for its answer, has Go and No buttons that
+// type `go` or `no` into that session (`hc send`, which waits if you are mid-draft there).
+// Its icon is a checkbox: tick several and answer them all at once from the heading.
+// When the reply offered options, they are listed to tick: Go then sends `2b go` for each.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -21,6 +25,8 @@ const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
 // a word or number (v0.1.113, PR.md) doesn't end it; clicking the card shows the rest.
 const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
 const UPDATES_SHOWN = 25;
+const ANSWERS = ["go", "no"];
+const WAITING = new Set(["done", "idle"]); // its turn is over: not working, no dialog open
 
 // A short name for a link: "PR #3817", "work item 24955", "run 8812", else the host.
 const linkLabel = (url) => {
@@ -51,6 +57,9 @@ export default class Inbox extends View {
     this.marking = new Set();
     this.showRead = false;
     this.hovered = null;
+    this.answers = new Map(); // card id -> "sending go", "sent go", or an error
+    this.selected = new Set(); // ticked card ids
+    this.picks = new Map(); // card id -> ticked option codes
     cx.spawn(async (cx) => {
       await exec("mkdir", ["-p", this.dir]);
       for (;;) {
@@ -115,6 +124,22 @@ export default class Inbox extends View {
     if (read.length) exec("rm", ["-f", ...read.map((m) => m.path)]);
   }
 
+  // Types the answer into the card's session and presses enter.
+  answer(m, word, cx) {
+    this.selected.delete(m.id);
+    const picks = [...(this.picks.get(m.id) ?? [])].sort();
+    this.picks.delete(m.id);
+    word = picks.length ? picks.map((code) => `${code} ${word}`).join(" ") : word;
+    this.answers.set(m.id, `sending ${word}`);
+    this.markRead(m);
+    cx.spawn(async (cx) => {
+      // Up to two minutes: hc holds the send while you have a half-typed draft in that terminal.
+      const r = await exec("hc", ["send", m.terminal, word], { timeout: 120000 }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+      this.answers.set(m.id, r.code === 0 ? `sent ${word}` : `not sent: ${(r.stderr || r.stdout || "hc failed").trim().split("\n")[0]}`);
+      cx.notify();
+    });
+  }
+
   // A click goes to the message's session: its own terminal while it runs, else a live
   // agent in the feature's or project's space, else that space. Links and reports have chips.
   open(m, live) {
@@ -154,13 +179,25 @@ export default class Inbox extends View {
       .child(x.label);
 
     const hovered = this.hovered === m.id;
+    const answer = this.answers.get(m.id);
+    const askable = ctx.askable.has(m.id);
+    const ticked = this.selected.has(m.id);
+    // A ticked card is answered from the heading; so is every card while any is ticked.
+    const buttons = askable && this.selected.size === 0;
+    const icon = askable
+      ? div().id(`t-${m.id}`).size(14).flex_none().rounded(3).flex().items_center().justify_center().cursor_pointer()
+        .when(ticked, (el) => el.bg(t.accent))
+        .when(!ticked, (el) => el.border(1.5).border_color(color).hover((s) => s.bg(t.hover)))
+        .on_click((_e, cx) => { cx.stop_propagation(); if (ticked) this.selected.delete(m.id); else this.selected.add(m.id); cx.notify(); })
+        .when(ticked, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(11).text_color(t.background)))
+      : svg(`${ICONS}/${k.icon}.svg`).size(14).flex_none().text_color(color);
     return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2).rounded(6)
       .bg(m.read ? "#00000000" : t.raised).cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_hover((on, cx) => { if (on) this.hovered = m.id; else if (this.hovered === m.id) this.hovered = null; cx.notify(); })
       .on_click((_e, cx) => { this.open(m, live); cx.notify(); })
       .child(h_flex().gap(7).items_center()
-        .child(svg(`${ICONS}/${kindOf(m).icon}.svg`).size(14).flex_none().text_color(color))
+        .child(icon)
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .when(agent?.status === "working", (el) => el.child(
           svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
@@ -171,13 +208,49 @@ export default class Inbox extends View {
           .child("×"))))
       .child(div().pl(21).text_size(12).truncate().text_color(m.read ? t.dim : t.muted).child(firstSentence(m.text)))
       .when(Boolean(m.detail), (el) => el.child(div().pl(21).text_size(11.5).truncate().text_color(t.dim).child(firstSentence(m.detail))))
-      .when(chips.length > 0, (el) => el.child(h_flex().pl(21).pt(2).gap(4).flex_wrap().children(chips.map(chip))));
+      .when(chips.length > 0, (el) => el.child(h_flex().pl(21).pt(2).gap(4).flex_wrap().children(chips.map(chip))))
+      .when(askable && (m.options?.length ?? 0) > 1, (el) => el.child(this.optionList(m, t)))
+      .when(buttons, (el) => el.child(h_flex().pl(21).pt(4).gap(6).children(ANSWERS.map((w, i) =>
+        this.button(`a-${m.id}-${w}`, w, i === 0, t, (cx) => this.answer(m, w, cx))))))
+      .when(Boolean(answer), (el) => el.child(div().pl(21).pt(2).text_size(11).truncate()
+        .text_color(answer?.startsWith("not sent") ? t.blocked : t.dim).child(answer)));
   }
 
-  heading(label, count, t, color) {
+  // The options a reply offered, each a line to tick; the recommended one says so.
+  optionList(m, t) {
+    const picks = this.picks.get(m.id) ?? new Set();
+    return v_flex().pl(21).pt(4).gap(3).children(m.options.map((o) => {
+      const on = picks.has(o.code);
+      return h_flex().id(`o-${m.id}-${o.code}`).gap(6).items_center().cursor_pointer()
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          const set = new Set(picks);
+          if (on) set.delete(o.code); else set.add(o.code);
+          this.picks.set(m.id, set);
+          cx.notify();
+        })
+        .child(div().size(12).flex_none().rounded(3).flex().items_center().justify_center()
+          .when(on, (el) => el.bg(t.accent).child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.background)))
+          .when(!on, (el) => el.border(1.5).border_color(t.dim)))
+        .child(div().flex_none().text_size(11.5).text_color(t.dim).child(o.code))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(on ? t.foreground : t.muted).child(o.label))
+        .when(Boolean(o.recommended), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("recommended")));
+    }));
+  }
+
+  button(id, word, primary, t, go) {
+    return div().id(id).flex_none().px(10).py(2).rounded(4).text_size(11.5).font_semibold().cursor_pointer()
+      .when(primary, (el) => el.bg(t.accent).text_color(t.background).hover((s) => s.opacity(0.85)))
+      .when(!primary, (el) => el.border(1).border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
+      .on_click((_e, cx) => { cx.stop_propagation(); go(cx); cx.notify(); })
+      .child(word[0].toUpperCase() + word.slice(1));
+  }
+
+  heading(label, count, t, color, actions) {
     return h_flex().px(8).pt(6).gap(6).items_center().text_size(11).font_semibold()
       .child(div().text_color(color ?? t.muted).child(label))
-      .child(div().text_color(t.dim).child(String(count)));
+      .child(div().flex_1().text_color(t.dim).child(String(count)))
+      .when(Boolean(actions), (el) => el.children(actions ?? []));
   }
 
   // The sidebar folded to icons: one button with the unread count, to the oldest unread question.
@@ -212,6 +285,13 @@ export default class Inbox extends View {
 
     const shownUpdates = this.showRead ? updates : updates.filter((m) => !m.read);
     const hiddenRead = updates.length - shownUpdates.length;
+    // Cards that can be answered now: from a live session whose turn is over.
+    ctx.askable = new Set(needs.filter((m) => m.terminal && ctx.live.has(m.terminal) && !this.answers.has(m.id)
+      && WAITING.has(ctx.agents.get(m.terminal)?.status)).map((m) => m.id));
+    for (const id of this.selected) if (!ctx.askable.has(id)) this.selected.delete(id);
+    const picked = needs.filter((m) => this.selected.has(m.id));
+    const batch = picked.length ? ANSWERS.map((w, i) => this.button(`all-${w}`, `${w} ${picked.length}`, i === 0, t,
+      (cx) => { for (const m of picked) this.answer(m, w, cx); })) : null;
     const sortNeeds = [...needs].sort((a, b) => Number(a.read) - Number(b.read) || (b.at ?? "").localeCompare(a.at ?? ""));
 
     return v_flex().id("inbox").size_full().gap(2).text_size(12.8)
@@ -227,7 +307,7 @@ export default class Inbox extends View {
         .when(Boolean(this.error), (el) => el.child(div().px(8).text_size(11.5).text_color(t.blocked).child(`Inbox unreadable: ${this.error}`)))
         .when(this.messages.length === 0, (el) => el.child(div().px(8).pt(4).text_size(12).text_color(t.dim)
           .child("Nothing yet. Sessions post here with `inbox post`, and each Claude turn's headline lands here.")))
-        .when(needs.length > 0, (el) => el.child(this.heading("Needs you", needs.filter((m) => !m.read).length || needs.length, t, t.blocked))
+        .when(needs.length > 0, (el) => el.child(this.heading("Needs you", needs.filter((m) => !m.read).length || needs.length, t, t.blocked, batch))
           .children(sortNeeds.map((m) => this.row(m, t, ctx))))
         .when(running.length > 0, (el) => el.child(this.heading("Running", running.length, t, t.working))
           .children(running.map((m) => this.row(m, t, ctx))))

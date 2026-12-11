@@ -154,6 +154,26 @@ def headline(text: str) -> str:
     return ""
 
 
+def options(text: str) -> list[dict]:
+    """The choices a reply offers, in the numbered reply shape: under a heading `# `2` …`,
+    lettered items with a bold label, `- `a` **Label** (recommended)`. Codes are `2a`, `2b`,
+    as the person answers them. Only points with two choices or more count."""
+    point, found = None, {}
+    for line in text.splitlines():
+        h = re.match(r"\s*#+\s*`(\d+)`", line)
+        if h:
+            point = h.group(1)
+            continue
+        o = re.match(r"\s*[-*]\s*`([a-z])`\s*\*\*(.+?)\*\*(.*)", line)
+        if o and point:
+            rest = o.group(2) + o.group(3)
+            found.setdefault(point, []).append({
+                "code": point + o.group(1),
+                "label": re.sub(r"\s*\(recommended\)", "", o.group(2)).strip(),
+                "recommended": "(recommended)" in rest.lower()})
+    return [o for opts in found.values() if len(opts) > 1 for o in opts]
+
+
 def read_hook() -> dict:
     try:
         return json.load(sys.stdin)
@@ -182,6 +202,8 @@ def cmd_hook_stop(_a: argparse.Namespace) -> None:
     last = [l.strip() for l in text.strip().splitlines() if l.strip()][-1]
     asks = last.endswith("?")
     extra = {"detail": headline(last)} if asks and headline(last) != first else {}
+    if asks and (opts := options(text)):
+        extra["options"] = opts
     write_session(hook, terminal, "question" if asks else "update", first, **extra)
 
 
