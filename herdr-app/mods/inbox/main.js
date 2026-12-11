@@ -312,8 +312,12 @@ export default class Inbox extends View {
 
     const shownUpdates = this.showRead ? updates : updates.filter((m) => !m.read);
     const hiddenRead = updates.length - shownUpdates.length;
-    // Cards that can be answered now: from a live session whose turn is over.
+    // Cards that can be answered now: from a live session whose turn is over, and only its
+    // newest card, since Go answers what the session said last.
+    const newest = new Map();
+    for (const m of this.messages) if (m.terminal && (newest.get(m.terminal)?.at ?? "") < (m.at ?? "")) newest.set(m.terminal, m);
     ctx.askable = new Set(needs.filter((m) => m.terminal && ctx.live.has(m.terminal) && !this.answers.has(turn(m))
+      && newest.get(m.terminal) === m
       && WAITING.has(ctx.agents.get(m.terminal)?.status)).map((m) => m.id));
     const sortNeeds = [...needs].sort((a, b) => Number(a.read) - Number(b.read) || (b.at ?? "").localeCompare(a.at ?? ""));
 

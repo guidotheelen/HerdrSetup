@@ -146,6 +146,47 @@ def last_text(transcript: str) -> str:
     return ""
 
 
+def turn_start(transcript: str) -> datetime | None:
+    """When the person last wrote to the session: the newest prompt in the transcript
+    (a user entry that is not a tool result)."""
+    try:
+        lines = Path(transcript).read_text().splitlines()
+    except Exception:
+        return None
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except Exception:
+            continue
+        if e.get("type") != "user" or e.get("isMeta"):
+            continue
+        content = e.get("message", {}).get("content")
+        if isinstance(content, list) and any(c.get("type") == "tool_result" for c in content if isinstance(c, dict)):
+            continue
+        try:
+            return datetime.fromisoformat(e["timestamp"].replace("Z", "+00:00"))
+        except Exception:
+            return None
+    return None
+
+
+def close_answered(terminal: str, since: datetime) -> None:
+    """The session's own posts that the person has replied to since: a question or a
+    blocked card is answered, and a review without a link has been looked at. A review
+    with a link (a PR) stays until it is closed by link."""
+    for path, m in messages():
+        if m.get("terminal") != terminal or str(m.get("id", "")).startswith("session-"):
+            continue
+        if not (m.get("kind") in ("question", "blocked") or (m.get("kind") == "review" and not m.get("links"))):
+            continue
+        try:
+            at = datetime.fromisoformat(m["at"])
+        except Exception:
+            continue
+        if at < since:
+            path.unlink(missing_ok=True)
+
+
 def headline(text: str) -> str:
     for line in text.splitlines():
         s = re.sub(r"[*_`#>]+", "", line).strip(" -═")
@@ -157,7 +198,8 @@ def headline(text: str) -> str:
 def options(text: str) -> list[dict]:
     """The choices a reply offers, in the numbered reply shape: under a heading `# `2` …`,
     lettered items with a bold label, `- `a` **Label** (recommended)`. Codes are `2a`, `2b`,
-    as the person answers them. Only points with two choices or more count."""
+    as the person answers them. A point counts only with two choices or more, one of them
+    marked recommended: bold labels alone are also used for plain lists of changes."""
     point, found = None, {}
     for line in text.splitlines():
         h = re.match(r"\s*#+\s*`(\d+)`", line)
@@ -171,7 +213,7 @@ def options(text: str) -> list[dict]:
                 "code": point + o.group(1),
                 "label": re.sub(r"\s*\(recommended\)", "", o.group(2)).strip(),
                 "recommended": "(recommended)" in rest.lower()})
-    return [o for opts in found.values() if len(opts) > 1 for o in opts]
+    return [o for opts in found.values() if len(opts) > 1 and any(o["recommended"] for o in opts) for o in opts]
 
 
 def read_hook() -> dict:
@@ -205,6 +247,8 @@ def cmd_hook_stop(_a: argparse.Namespace) -> None:
     if asks and (opts := options(text)):
         extra["options"] = opts
     write_session(hook, terminal, "question" if asks else "update", first, **extra)
+    if since := turn_start(hook.get("transcript_path", "")):
+        close_answered(terminal, since)
 
 
 def cmd_hook_notify(_a: argparse.Namespace) -> None:
