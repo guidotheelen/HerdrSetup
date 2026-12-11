@@ -228,9 +228,11 @@ def owl(c: Canvas) -> None:
         "..+++++..",
     ])
     body = sym([  # black eyes with a glimmer, blinking in frame 3
+        "#........",
+        "##.......",
         ".##......",
-        ".###.....",
-        "..#######",
+        ".####....",
+        ".########",
         ".########",
         "#########",
         "###333###",
@@ -248,8 +250,7 @@ def owl(c: Canvas) -> None:
         "..#######",
         "...######",
     ])
-    body[6] = "##.7...####.7...##"  # both glimmers on the same side
-    c.art(11, 3, body)
+    c.art(11, 0, body)
     c.art(14, 22, ["#.#.#..#.#.#"])
     c.art(0, 21, [  # the branch, with leaves at both ends
         "..#..................................#..",
