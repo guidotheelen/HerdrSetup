@@ -423,7 +423,7 @@ export default class Agents extends View {
           caffeinate();
           cx.notify();
         })
-        .child(svg(CAN).size(13));
+        .child(svg(CAN).w(10.5).h(15));  // 1.5 pt a pixel: 3 whole px on Retina
       const pin = div()
         .id(`pin-${a.address}`)
         .flex_none()
