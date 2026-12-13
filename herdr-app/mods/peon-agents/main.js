@@ -2,7 +2,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, exec, checking, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -123,6 +123,27 @@ function assignCritters() {
   setShared("critters", map);
 }
 
+// A caffeinated session keeps the Mac awake while it works: each check asks macOS's
+// caffeinate for a minute more, so the hold lapses by itself once nothing works,
+// or if the app quits. Sessions are kept by terminal address in shared("caffeinated").
+const CAN = "mods/peon-agents/can.svg";
+const caffeinated = () => new Set(shared("caffeinated") ?? []);
+function toggleCaffeine(address) {
+  const on = caffeinated();
+  on.has(address) ? on.delete(address) : on.add(address);
+  setShared("caffeinated", [...on]);
+}
+function caffeinate() {
+  const on = caffeinated();
+  if (!on.size || checking()) return;
+  // Forget sessions whose terminal is gone.
+  const all = terminals();
+  const kept = [...on].filter((addr) => !all.length || all.some((t) => t.address === addr));
+  if (kept.length !== on.size) setShared("caffeinated", kept);
+  if (agents().some((a) => on.has(a.address) && a.status === "working"))
+    exec("caffeinate", ["-i", "-t", "60"], { timeout: 65000 }).catch(() => {});
+}
+
 export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
@@ -138,6 +159,7 @@ export default class Agents extends View {
     cx.timer.every(100, (cx) => {
       this.frame++;
       if (this.frame % 10 === 0) assignCritters();
+      if (this.frame % 450 === 1) caffeinate();
       const peons = agents().filter((a) => isPeon(a.program, a.app));
       if (peons.some((a) => MOVING.has(a.status)) || (peons.length && this.frame % IDLE_EVERY === 0)) cx.notify();
     });
@@ -384,6 +406,24 @@ export default class Agents extends View {
       const when = this.since(a);
       const idle = a.status === "idle" && !a.focused;
       const isPinned = a.pinned;
+      const awake = caffeinated().has(a.address);
+      const can = div()
+        .id(`can-${a.address}`)
+        .flex_none()
+        .ml(-6)
+        .p(1)
+        .rounded(4)
+        .text_color(awake ? (t.working ?? t.foreground) : t.dim)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(awake ? (t.working ?? t.foreground) : t.foreground))
+        .tooltip(awake ? "Caffeinated: the Mac stays awake while it works. Click to decaf" : "Caffeinate: keep the Mac awake while it works")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          toggleCaffeine(a.address);
+          caffeinate();
+          cx.notify();
+        })
+        .child(svg(CAN).size(13));
       const pin = div()
         .id(`pin-${a.address}`)
         .flex_none()
@@ -428,6 +468,7 @@ export default class Agents extends View {
             this.toggleFold(a.address);
             cx.notify();
           })).child(pic)))
+        .when(peonRow && (awake || this.hovered === a.address), el => el.child(can))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
           .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
