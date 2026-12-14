@@ -126,22 +126,39 @@ function assignCritters() {
 // A caffeinated session keeps the Mac awake while it works: each check asks macOS's
 // caffeinate for a minute more, so the hold lapses by itself once nothing works,
 // or if the app quits. Sessions are kept by terminal address in shared("caffeinated").
+// A skull session also keeps it awake with the lid closed, through bin/lidwake,
+// whose lease runs out by itself 3 minutes after the last check. Kept in shared("lidwake").
 const CAN = "mods/peon-agents/can.svg";
+const SKULL = "mods/peon-agents/skull.svg";
+const LIDWAKE = ["-c", '"$HOME/.local/bin/lidwake" "$0"'];
 const caffeinated = () => new Set(shared("caffeinated") ?? []);
-function toggleCaffeine(address) {
-  const on = caffeinated();
+const skulled = () => new Set(shared("lidwake") ?? []);
+function toggleIn(key, address) {
+  const on = new Set(shared(key) ?? []);
   on.has(address) ? on.delete(address) : on.add(address);
-  setShared("caffeinated", [...on]);
+  setShared(key, [...on]);
 }
+let lidwake = null;  // what lidwake was last told; null: not yet since start
 function caffeinate() {
-  const on = caffeinated();
-  if (!on.size || checking()) return;
+  if (checking()) return;
   // Forget sessions whose terminal is gone.
   const all = terminals();
-  const kept = [...on].filter((addr) => !all.length || all.some((t) => t.address === addr));
-  if (kept.length !== on.size) setShared("caffeinated", kept);
-  if (agents().some((a) => on.has(a.address) && a.status === "working"))
+  const prune = (key) => {
+    const on = new Set(shared(key) ?? []);
+    const kept = [...on].filter((addr) => !all.length || all.some((t) => t.address === addr));
+    if (kept.length !== on.size) setShared(key, kept);
+    return new Set(kept);
+  };
+  const awake = prune("caffeinated"), skull = prune("lidwake");
+  const working = (set) => agents().some((a) => set.has(a.address) && a.status === "working");
+  const lid = working(skull);
+  if (lid || working(awake))
     exec("caffeinate", ["-i", "-t", "60"], { timeout: 65000 }).catch(() => {});
+  // On renews the lease each check; off only once, also right after a start.
+  if (lid || lidwake !== "off") {
+    lidwake = lid ? "on" : "off";
+    exec("sh", [...LIDWAKE, lidwake], { timeout: 15000 }).catch(() => {});
+  }
 }
 
 export default class Agents extends View {
@@ -419,11 +436,29 @@ export default class Agents extends View {
         .tooltip(awake ? "Caffeinated: the Mac stays awake while it works. Click to decaf" : "Caffeinate: keep the Mac awake while it works")
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          toggleCaffeine(a.address);
+          toggleIn("caffeinated", a.address);
           caffeinate();
           cx.notify();
         })
         .child(svg(CAN).w(10.5).h(15));  // 1.5 pt a pixel: 3 whole px on Retina
+      const lid = skulled().has(a.address);
+      const skull = div()
+        .id(`skull-${a.address}`)
+        .flex_none()
+        .ml(-8)
+        .p(1)
+        .rounded(4)
+        .text_color(lid ? (t.blocked ?? t.foreground) : t.dim)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(lid ? (t.blocked ?? t.foreground) : t.foreground))
+        .tooltip(lid ? "Lid closed is fine: the Mac keeps going until it is done. Click to let it sleep" : "Close the lid and keep going until it is done")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          toggleIn("lidwake", a.address);
+          caffeinate();
+          cx.notify();
+        })
+        .child(svg(SKULL).w(10.5).h(15));
       const pin = div()
         .id(`pin-${a.address}`)
         .flex_none()
@@ -469,6 +504,7 @@ export default class Agents extends View {
             cx.notify();
           })).child(pic)))
         .when(peonRow && (awake || this.hovered === a.address), el => el.child(can))
+        .when(peonRow && (lid || this.hovered === a.address), el => el.child(skull))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
           .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))

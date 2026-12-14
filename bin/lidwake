@@ -1,0 +1,56 @@
+#!/bin/sh
+# Keeps a Mac awake with its lid closed while Herdr agents work, and makes sure it lets go.
+#
+#   lidwake setup   once: a sudoers rule so `pmset -a disablesleep 0|1` needs no password
+#   lidwake on      sleep off, and renew the lease; the peon-agents mod calls this every 45 s
+#   lidwake off     sleep back on
+#   lidwake status  whether sleep is off now
+#
+# The lease is a file's age. A watchdog started by `on` puts sleep back on once the
+# lease is 3 minutes old: when the agents are done, Herdr quits or crashes, or the mod breaks.
+set -eu
+
+lease=$HOME/.herdr/lidwake
+rule=/etc/sudoers.d/lidwake
+pmset=/usr/bin/pmset
+
+disabled() { "$pmset" -g | grep -q 'SleepDisabled[[:space:]]*1'; }
+set_sleep() { sudo -n "$pmset" -a disablesleep "$1"; }  # 1: sleep off
+age() { echo $(( $(date +%s) - $(stat -f %m "$lease" 2>/dev/null || echo 0) )); }
+
+case "${1:-}" in
+  setup)
+    tmp=$(mktemp)
+    echo "$(id -un) ALL=(root) NOPASSWD: $pmset -a disablesleep 0, $pmset -a disablesleep 1" > "$tmp"
+    sudo visudo -cf "$tmp"
+    sudo install -m 0440 -o root -g wheel "$tmp" "$rule"
+    rm -f "$tmp"
+    echo "installed $rule"
+    ;;
+  on)
+    mkdir -p "$(dirname "$lease")"
+    touch "$lease"
+    disabled || set_sleep 1
+    # One watchdog at a time: its pid sits next to the lease.
+    if ! kill -0 "$(cat "$lease.pid" 2>/dev/null || echo x)" 2>/dev/null; then
+      nohup "$0" watch </dev/null >/dev/null 2>&1 &
+      echo $! > "$lease.pid"
+    fi
+    ;;
+  off)
+    rm -f "$lease"
+    if disabled; then set_sleep 0; fi
+    ;;
+  watch)
+    while [ -e "$lease" ] && [ "$(age)" -lt 180 ]; do sleep 20; done
+    rm -f "$lease" "$lease.pid"
+    if disabled; then set_sleep 0; fi
+    ;;
+  status)
+    if disabled; then echo "sleep off (lease $(age) s old)"; else echo "sleep on"; fi
+    ;;
+  *)
+    sed -n '2,10s/^# \{0,1\}//p' "$0"
+    exit 2
+    ;;
+esac

@@ -8,9 +8,10 @@ Every session reports to one Inbox in Herdr's sidebar. There is no orchestrator 
 | Path | Lives at | What it does |
 |---|---|---|
 | `bin/feature` | `~/.local/bin/feature` | `feature start <name> "<task>"` makes worktree `../<repo>-worktrees/<name>` on `feat/<name>` and opens a Herdr space with Claude in it. `feature ls`, `feature done <name>`. |
+| `bin/lidwake` | `~/.local/bin/lidwake` | Turns sleep off with `pmset disablesleep` for the skull can, on a lease the mod renews every 45 s; a watchdog turns sleep back on 3 minutes after the last renewal. Run `lidwake setup` once: it adds a sudoers rule for just those two `pmset` commands. |
 | `bin/inbox` | `~/.local/bin/inbox` | Messages as JSON files in `~/.herdr/inbox/`. `inbox post` opens a card (or updates the card with the same link), `inbox close` closes cards by id, link or session; also `ls`, `read`, `rm`, `prune`, and the Claude Code `hook-stop` and `hook-notify` hooks. `hook-stop` also closes the session's own question, blocked and link-less review cards once you have replied to it since. |
 | `herdr-app/mods/inbox` | `~/.config/herdr-app/mods/inbox` | Sidebar mod that draws the inbox. A click jumps to the session's terminal, a chip opens its link. A card that needs you, from a session waiting for its answer, has Go and No buttons that type `go` or `no` into it with `hc send`, or Yes and No when its question asks about a fact rather than offering to do something. When the reply offered a choice, each option is a button of its own that sends `2b go`, the recommended one first, then No. |
-| `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod. Each Claude agent is drawn as its space's critter, animated by state. Hover a row and click the can next to the critter to caffeinate that session: the Mac stays awake while it works. |
+| `herdr-app/mods/peon-agents` | `~/.config/herdr-app/mods/peon-agents` | Agents list, cloned from Herdr's `agents` mod. Each Claude agent is drawn as its space's critter, animated by state. Hover a row and click the can next to the critter to caffeinate that session: the Mac stays awake while it works. The skull can next to it goes further: you can close the lid and the Mac keeps going until that session is done, through `bin/lidwake`. |
 | `herdr-app/mods/pixel-spaces` | `~/.config/herdr-app/mods/pixel-spaces` | Spaces list, cloned from Herdr's `spaces` mod. Each space gets a pixel icon on its color, the least used of 17 drawn by `critters/icons.py`; a name that starts with an emoji keeps it. |
 | `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, the empty Inbox's scenes, made by `critters/emblem.py`, and the Claude tab icon. |
 | `critters/` | not installed | `figures.json` (the 26 figures as bitmaps), `make.py` (extracts and animates them), `demo.py` with its `demo.gif`, and `emblem.py`, the three scenes the empty Inbox takes turns showing (a keep, a camp and an owl), and `icons.py`, the spaces' pixel icons. |
@@ -30,8 +31,9 @@ the generated `gpui-kit.d.ts` in each mod, and app state (`shared.json`, `view.j
 1. Install Herdr and turn on its Claude integration.
 2. `./install.sh -n` to see what it would do, then `./install.sh`.
    It symlinks every file above into place and moves what was there to `~/.herdr/backup/<timestamp>/`.
-3. Merge `claude/hooks.json` into `~/.claude/settings.json` and paste `claude/CLAUDE-herdr.md` into `~/.claude/CLAUDE.md`.
-4. In Herdr, switch to the `inbox` layout (`cmd-shift-l`).
+3. For the skull can, run `lidwake setup` once (asks your password).
+4. Merge `claude/hooks.json` into `~/.claude/settings.json` and paste `claude/CLAUDE-herdr.md` into `~/.claude/CLAUDE.md`.
+5. In Herdr, switch to the `inbox` layout (`cmd-shift-l`).
 
 ## Editing
 

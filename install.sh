@@ -9,6 +9,7 @@
 # Not linked, do by hand:
 #   - claude/hooks.json      merge its Stop and Notification hooks into ~/.claude/settings.json
 #   - claude/CLAUDE-herdr.md paste into ~/.claude/CLAUDE.md
+#   - lidwake setup          once, for the skull can: a sudoers rule for pmset disablesleep
 set -eu
 
 repo=$(cd "$(dirname "$0")" && pwd)
@@ -32,6 +33,7 @@ app=$HOME/.config/herdr-app
 
 link bin/inbox                     "$HOME/.local/bin/inbox"
 link bin/feature                   "$HOME/.local/bin/feature"
+link bin/lidwake                   "$HOME/.local/bin/lidwake"
 link herdr-app/keys.json           "$app/keys.json"
 link herdr-app/programs.json       "$app/programs.json"
 link herdr-app/layouts/inbox.json  "$app/layouts/inbox.json"
