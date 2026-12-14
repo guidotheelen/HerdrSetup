@@ -22,8 +22,12 @@ case "${1:-}" in
   setup)
     tmp=$(mktemp)
     echo "$(id -un) ALL=(root) NOPASSWD: $pmset -a disablesleep 0, $pmset -a disablesleep 1" > "$tmp"
-    sudo visudo -cf "$tmp"
-    sudo install -m 0440 -o root -g wheel "$tmp" "$rule"
+    chmod 0644 "$tmp"
+    cmd="/usr/sbin/visudo -cf '$tmp' && /usr/bin/install -m 0440 -o root -g wheel '$tmp' '$rule'"
+    # Without a terminal (Claude's `!`, a mod) sudo can't ask: macOS's password dialog can.
+    if [ -t 0 ]; then sudo sh -c "$cmd"
+    else osascript -e "do shell script \"$cmd\" with administrator privileges" >/dev/null
+    fi
     rm -f "$tmp"
     echo "installed $rule"
     ;;
