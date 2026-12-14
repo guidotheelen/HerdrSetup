@@ -4,7 +4,8 @@
 // A click on a message goes to its session's terminal; a chip opens its link or report.
 // A card that needs you, from a session waiting for its answer, has Go and No buttons that
 // type `go` or `no` into that session (`hc send`, which waits if you are mid-draft there).
-// When the reply offered options, they are listed to tick: Go then sends `2b go` for each.
+// When the reply offered options, each is a button of its own, the recommended one first:
+// it sends `2b go`, and No still sends `no`.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -20,11 +21,13 @@ const KINDS = {
   update: { icon: "update", label: "Update", color: "muted", needs: false },
 };
 const kindOf = (m) => KINDS[m.kind] ?? KINDS.update;
-// What a button sends, in words: "Go", or "Go with 2a, 2c" when options are ticked.
-const answerLabel = (word, picks) => {
-  const w = word[0].toUpperCase() + word.slice(1);
-  return picks.length ? `${w} ${word === "no" ? "to" : "with"} ${picks.join(", ")}` : w;
-};
+// What a card's buttons are: one per option, the recommended first, then No; else its
+// own answers (Yes and No for a plain question) or Go and No for an offer.
+// Each is [label, what it types, primary].
+const word = (w) => w[0].toUpperCase() + w.slice(1);
+const buttonsOf = (m) => (m.options?.length ?? 0) > 1
+  ? [...[...m.options].sort((a, b) => b.recommended - a.recommended).map((o) => [o.label, `${o.code} go`, o.recommended]), ["No", "no", false]]
+  : (m.answers ?? ANSWERS).map((w, i) => [word(w), w, i === 0]);
 // Only the first sentence: "Merged. CI is green and…" shows as "Merged". A full stop inside
 // a word or number (v0.1.113, PR.md) doesn't end it; clicking the card shows the rest.
 const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
@@ -95,7 +98,6 @@ export default class Inbox extends View {
     // Keyed by turn(m): a session's card keeps its id from turn to turn, and an answer
     // belongs to one question only.
     this.answers = new Map(); // turn -> "sending go", "sent go", or an error
-    this.picks = new Map(); // turn -> ticked option codes
     cx.spawn(async (cx) => {
       await exec("mkdir", ["-p", this.dir]);
       for (;;) {
@@ -167,9 +169,6 @@ export default class Inbox extends View {
   // Types the answer into the card's session and presses enter.
   answer(m, word, cx) {
     const key = turn(m);
-    const picks = [...(this.picks.get(key) ?? [])].sort();
-    this.picks.delete(key);
-    word = picks.length ? picks.map((code) => `${code} ${word}`).join(" ") : word;
     this.answers.set(key, `sending ${word}`);
     this.markRead(m);
     cx.spawn(async (cx) => {
@@ -224,7 +223,6 @@ export default class Inbox extends View {
     const hovered = this.hovered === m.id;
     const answer = this.answers.get(turn(m));
     const askable = ctx.askable.has(m.id);
-    const picked = [...(this.picks.get(turn(m)) ?? [])].sort();
     return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2).rounded(6)
       .bg(m.read ? "#00000000" : t.raised).cursor_pointer()
       .hover((s) => s.bg(t.hover))
@@ -243,37 +241,14 @@ export default class Inbox extends View {
       .when(Boolean(m.detail) && !askable, (el) => el.child(div().pl(21).text_size(11.5).truncate().text_color(t.dim).child(firstSentence(m.detail))))
       .when(Boolean(m.detail) && askable, (el) => el.child(div().pl(21).pt(3).text_size(12.5).text_color(t.foreground).child(m.detail)))
       .when(chips.length > 0, (el) => el.child(h_flex().pl(21).pt(2).gap(4).flex_wrap().children(chips.map(chip))))
-      .when(askable && (m.options?.length ?? 0) > 1, (el) => el.child(this.optionList(m, t)))
-      .when(askable, (el) => el.child(h_flex().pl(21).pt(4).gap(6).children((m.answers ?? ANSWERS).map((w, i) =>
-        this.button(`a-${m.id}-${w}`, answerLabel(w, picked), i === 0, t, (cx) => this.answer(m, w, cx))))))
+      .when(askable, (el) => el.child(h_flex().pl(21).pt(4).gap(6).flex_wrap().children(buttonsOf(m).map(([label, says, primary]) =>
+        this.button(`a-${m.id}-${says}`, label, primary, t, (cx) => this.answer(m, says, cx))))))
       .when(Boolean(answer), (el) => el.child(div().pl(21).pt(2).text_size(11).truncate()
         .text_color(answer?.startsWith("not sent") ? t.blocked : t.dim).child(answer)));
   }
 
-  // The options a reply offered, each a line to tick; the recommended one says so.
-  optionList(m, t) {
-    const picks = this.picks.get(turn(m)) ?? new Set();
-    return v_flex().pl(21).pt(4).gap(3).children(m.options.map((o) => {
-      const on = picks.has(o.code);
-      return h_flex().id(`o-${m.id}-${o.code}`).gap(6).items_center().cursor_pointer()
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          const set = new Set(picks);
-          if (on) set.delete(o.code); else set.add(o.code);
-          this.picks.set(turn(m), set);
-          cx.notify();
-        })
-        .child(div().size(12).flex_none().rounded(3).flex().items_center().justify_center()
-          .when(on, (el) => el.bg(t.accent).child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.background)))
-          .when(!on, (el) => el.border(1.5).border_color(t.dim)))
-        .child(div().flex_none().text_size(11.5).text_color(t.dim).child(o.code))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(on ? t.foreground : t.muted).child(o.label))
-        .when(Boolean(o.recommended), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("recommended")));
-    }));
-  }
-
   button(id, label, primary, t, go) {
-    return div().id(id).flex_none().px(10).py(2).rounded(4).text_size(11.5).font_semibold().cursor_pointer()
+    return div().id(id).flex_none().max_w(260).truncate().px(10).py(2).rounded(4).text_size(11.5).font_semibold().cursor_pointer()
       .when(primary, (el) => el.bg(t.accent).text_color(t.background).hover((s) => s.opacity(0.85)))
       .when(!primary, (el) => el.border(1).border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
       .on_click((_e, cx) => { cx.stop_propagation(); go(cx); cx.notify(); })

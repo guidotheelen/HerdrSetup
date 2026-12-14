@@ -199,7 +199,8 @@ def options(text: str) -> list[dict]:
     """The choices a reply offers, in the numbered reply shape: under a heading `# `2` …`,
     lettered items with a bold label, `- `a` **Label** (recommended)`. Codes are `2a`, `2b`,
     as the person answers them. A point counts only with two choices or more, one of them
-    marked recommended: bold labels alone are also used for plain lists of changes."""
+    marked recommended: bold labels alone are also used for plain lists of changes.
+    Each option becomes a button, so only one point's: the last, which the question is about."""
     point, found = None, {}
     for line in text.splitlines():
         h = re.match(r"\s*#+\s*`(\d+)`", line)
@@ -211,9 +212,10 @@ def options(text: str) -> list[dict]:
             rest = o.group(2) + o.group(3)
             found.setdefault(point, []).append({
                 "code": point + o.group(1),
-                "label": re.sub(r"\s*\(recommended\)", "", o.group(2)).strip(),
+                "label": re.sub(r"\s*\(recommended\)|[`*_]", "", o.group(2)).strip(),
                 "recommended": "(recommended)" in rest.lower()})
-    return [o for opts in found.values() if len(opts) > 1 and any(o["recommended"] for o in opts) for o in opts]
+    points = [opts for opts in found.values() if len(opts) > 1 and any(o["recommended"] for o in opts)]
+    return points[-1] if points else []
 
 
 def read_hook() -> dict:
