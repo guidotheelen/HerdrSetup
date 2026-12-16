@@ -70,3 +70,7 @@ To change the art or the moves, edit `critters/make.py`, then run `uv run critte
 It writes the frames to a new `sprite/critters/<version>/` folder, points the peon-agents mod at it and reloads it.
 Herdr caches images by path, so frames re-rendered under the old names would only show after a restart.
 If you change the frame counts, change `FRAMES` in the peon-agents mod too.
+
+## Licence
+
+MIT (`LICENSE`), except the mods and layouts cloned from Herdr, which stay under Herdr's Apache 2.0 licence (`LICENSE-Herdr`), and the fonts, which keep their own. `NOTICE` lists which is which.
