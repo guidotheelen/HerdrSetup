@@ -35,6 +35,7 @@ app=$HOME/.config/herdr-app
 link bin/inbox                     "$HOME/.local/bin/inbox"
 link bin/feature                   "$HOME/.local/bin/feature"
 link bin/lidwake                   "$HOME/.local/bin/lidwake"
+link claude/usage.sh                "$HOME/.claude/herdr-usage.sh"
 link herdr-app/keys.json           "$app/keys.json"
 link herdr-app/programs.json       "$app/programs.json"
 link herdr-app/layouts/inbox.json  "$app/layouts/inbox.json"

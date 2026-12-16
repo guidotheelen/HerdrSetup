@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys } from "herdr";
+import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, watchFolder } from "herdr";
 
 function formatShortcut(keys, mac) {
   const labels = mac
@@ -49,7 +49,47 @@ function formatShortcut(keys, mac) {
   }).join(", ");
 }
 
+// "2h10m", "3d4h": time left until a reset at epoch seconds.
+function until(at) {
+  const s = Math.max(0, Math.floor(at - Date.now() / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d > 0 ? `${d}d${h}h` : h > 0 ? `${h}h${m}m` : `${m}m`;
+}
+
 export default class WorkspaceStatus extends View {
+  // The plan's usage, kept by the Claude Code status line (claude/usage.sh).
+  init(_props, cx) {
+    this.dir = `${home()}/.herdr/usage`;
+    this.usage = null;
+    cx.spawn(async (cx) => {
+      await exec("mkdir", ["-p", this.dir]);
+      for (;;) {
+        const text = await readTextFile(`${this.dir}/usage.json`).catch(() => null);
+        try { this.usage = text ? JSON.parse(text) : null; } catch { /* half-written: next watch */ }
+        cx.notify();
+        try { await watchFolder(this.dir); } catch { return; }
+      }
+    });
+    // The reset countdowns, and a window that passed its reset.
+    cx.timer.every(60000, (cx) => cx.notify());
+  }
+
+  // One limit: its label, an 8-cell pixel meter, the percentage, and when it resets.
+  meter(t, name, used, resets) {
+    if (typeof used !== "number") return null;
+    const passed = typeof resets === "number" && resets * 1000 <= Date.now();
+    const pct = passed ? 0 : Math.round(used);
+    const color = pct < 50 ? t.done : pct < 80 ? t.working : t.blocked;
+    const lit = Math.min(8, Math.ceil(pct / 12.5));
+    const cells = h_flex().gap(1);
+    for (let i = 0; i < 8; i++) cells.child(div().w(3).h(8).bg(i < lit ? color : t.raised));
+    return h_flex().gap(6).items_center()
+      .child(name)
+      .child(cells)
+      .child(div().text_color(color).child(`${pct}%`))
+      .when(typeof resets === "number" && !passed, el => el.child(div().text_color(t.dim).child(until(resets))));
+  }
+
   // The palette key as actually bound, not a hardcoded one; without a
   // binding the hint stays useful ("commands") instead of lying.
   hint(t) {
@@ -70,6 +110,11 @@ export default class WorkspaceStatus extends View {
       .child(h_flex().gap(6).items_center().child(div().size(6).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
         .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} ${needs === 1 ? "needs" : "need"} you`))))
       .child(div().flex_1())
+      .when(Boolean(this.usage), el => {
+        const u = this.usage;
+        const items = [this.meter(t, "5h", u.session, u.session_resets), this.meter(t, "week", u.week, u.week_resets)].filter(Boolean);
+        return el.children(items);
+      })
       .child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(this.hint(t)));
   }
 }
