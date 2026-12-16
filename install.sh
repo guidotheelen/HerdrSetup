@@ -9,7 +9,7 @@
 # Not linked, do by hand:
 #   - claude/hooks.json      merge its Stop and Notification hooks into ~/.claude/settings.json
 #   - claude/CLAUDE-herdr.md paste into ~/.claude/CLAUDE.md
-#   - uv run critters/appicon.py  the pixel ram as Herdr.app's icon; again after each Herdr update
+#   - uv run critters/appicon.py  the far-off pixel sheep as Herdr.app's icon; again after each Herdr update
 #   - lidwake setup          once, for the skull can: a sudoers rule for pmset disablesleep
 set -eu
 

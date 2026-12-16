@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow"]
 # ///
-"""Herdr's app icon as pixel art: the ram with its curled horn and >- prompt eye, on a 24 x 24 grid.
+"""Herdr's app icon as pixel art: a sheep seen from afar, on a hill under the moon, on a 24 x 24 grid.
 
     uv run critters/appicon.py            critters/appicon.png, and set as Herdr.app's icon
     uv run critters/appicon.py <png>      only the PNG
@@ -10,7 +10,7 @@
 The icon is set as a custom Finder icon, so the app's own files and signature stay as they are.
 A Herdr update replaces the app and with it the icon: run this again.
 
-Art: '#' night, '.' parchment, ' ' outside the rounded square.
+Art: ' ' outside the rounded square, the rest a key of COLOURS.
 """
 
 import subprocess
@@ -22,34 +22,42 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 APP = Path("/Applications/Herdr.app")
 SIZE, CELL = 1024, 34  # 24 cells of 34 px: 816 px, the body of a macOS icon, centred
-NIGHT = (27, 29, 51, 255)  # camp theme background
-PARCHMENT = (232, 220, 192, 255)  # camp theme foreground
+COLOURS = {  # all from the camp theme
+    "n": (27, 29, 51, 255),  # night sky, the background
+    "s": (122, 127, 168, 255),  # faint star
+    "S": (232, 220, 192, 255),  # bright star
+    "m": (242, 193, 78, 255),  # moon
+    "b": (47, 51, 88, 255),  # far hill
+    "h": (58, 63, 102, 255),  # near hill
+    "w": (232, 220, 192, 255),  # wool, parchment
+    "k": (122, 127, 168, 255),  # the sheep's face and legs
+}
 
 ART = """
-  ....................
- .........#######......
-..........#.....#.......
-..........#.###.#.......
-..........#.#.#.#.......
-....#######...#.#..####.
-...############.#.######
-..###.#########.#.######
-..####.#..##############
-..###.##################
-..######################
-..######################
-...#####################
-.....###################
-.......#################
-........################
-.........###############
-.........###############
-.........###############
-.........###############
-.........###############
-.........###############
- .........#############
-  .........###########
+  nnnnnnnnnnnnnnnnnnnn  
+ nnnnnnnnnnnnsnnnnnnnnn 
+nnnnnsnnnnnnnnnnnmmmnnnn
+nnnnnnnnnnnnnnnnmmnnnnnn
+nnnnnnnnnnnsnnnmmnnnnnnn
+nnSnnnnnnnnnnnnmmnnnnnnn
+nnnnnnnnnnnnnnnnmmnnnnnn
+nnnnnnnnnnnnnnnnnmmmnnnn
+nnnnnnnnnnnnnnsnnnnnnnsn
+nnnnnnnSnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnnnnnnnnnnnnnnsnnn
+nnnnnnnnnnnnnnnnnnnnnnnn
+nnnnnnnwwwwnnnnnnnnnbbbb
+nnnnnkwwwwwwnnnnnbbbbbbb
+nnnnnkkwwwwwnnnnbbbbbbbb
+nnnnnnnknnknnnbbbbbbbbbb
+nnnnhhhhhhhhhbbbbbbbbbbb
+hhhhhhhhhhhhhhhhhbbbbbbb
+hhhhhhhhhhhhhhhhhhhbbbbb
+hhhhhhhhhhhhhhhhhhhhhbbb
+hhhhhhhhhhhhhhhhhhhhhhhb
+ hhhhhhhhhhhhhhhhhhhhhh 
+  hhhhhhhhhhhhhhhhhhhh  
 """
 
 
@@ -62,9 +70,9 @@ def draw() -> Image.Image:
         row = row.ljust(n)
         assert len(row) == n, f"row {y} is {len(row)} wide"
         for x, c in enumerate(row):
-            if c in ".#":
+            if c != " ":
                 x0, y0 = off + x * CELL, off + y * CELL
-                img.paste(NIGHT if c == "#" else PARCHMENT, (x0, y0, x0 + CELL, y0 + CELL))
+                img.paste(COLOURS[c], (x0, y0, x0 + CELL, y0 + CELL))
     return img
 
 
