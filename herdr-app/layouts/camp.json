@@ -28,7 +28,7 @@
           "id": "brand",
           "type": "block",
           "content": {
-            "mod": "workspace-chrome"
+            "mod": "camp-workspace-chrome"
           },
           "size": {
             "px": 46
@@ -67,7 +67,7 @@
           "id": "sidebar-footer",
           "type": "block",
           "content": {
-            "mod": "workspace-chrome",
+            "mod": "camp-workspace-chrome",
             "props": {
               "footer": true
             }
@@ -93,7 +93,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "tabs"
+            "mod": "camp-tabs"
           },
           "size": {
             "px": 42
@@ -112,7 +112,7 @@
                 "pane": {
                   "header": {
                     "content": {
-                      "mod": "pane"
+                      "mod": "camp-pane"
                     },
                     "reveal": "always",
                     "height": 30,
@@ -174,7 +174,7 @@
           "id": "status",
           "type": "block",
           "content": {
-            "mod": "workspace-status"
+            "mod": "camp-workspace-status"
           },
           "size": {
             "px": 28
