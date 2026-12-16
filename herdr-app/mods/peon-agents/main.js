@@ -244,7 +244,7 @@ export default class Agents extends View {
         .h(31)
         .px(8)
         .gap(9)
-        .rounded(7)
+        
         .items_center()
         .text_color(t.foreground)
         .hover((el) => el.bg(t.hover))
@@ -252,9 +252,9 @@ export default class Agents extends View {
           setShared("agents.sort", s.id);
           closeOverlay(props().overlay);
         })
-        .child(svg(`mods/workspace-chrome/${s.icon}.svg`).size(14).flex_none().text_color(t.muted))
+        .child(svg(`sprite/px/${s.icon}.svg`).size(12).flex_none().text_color(t.muted))
         .child(div().flex_1().child(s.label))
-        .when(s.id === on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).flex_none().text_color(t.foreground)))));
+        .when(s.id === on, (el) => el.child(svg("sprite/px/check.svg").size(12).flex_none().text_color(t.foreground)))));
   }
 
   peek(addr) {
@@ -283,7 +283,7 @@ export default class Agents extends View {
       .id(`sub-${k.address}`)
       .pl(39)
       .pr(8)
-      .rounded(8)
+      
       .h(26)
       .flex_none()
       .gap(0)
@@ -305,12 +305,15 @@ export default class Agents extends View {
     const color = t[a.status] ?? t.dim;
     // A peon shows its own state; only "Needs you" keeps its words.
     if (a.peon && a.status !== "blocked") return div().flex_none();
-    if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
-    if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
+    // Working: a torch that flickers, 4 frames on the critters' clock, all mounted (see stack).
+    if (a.status === "working") return div().relative().size(12).mx(1).flex_none().text_color(t.working)
+      .children([0, 1, 2, 3].map((k) => svg(`sprite/px/torch-${k}.svg`).absolute().top(0).left(0).size(12)
+        .opacity(k === Math.floor(this.frame / 2) % 4 ? 1 : 0)));
+    if (a.status === "blocked" && compact) return div().size(14).flex_none().bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+    if (a.status === "blocked") return div().flex_none().px(6).h(18).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
     // Idle: a ring; done: a dot.
-    if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
+    if (a.status === "idle") return div().size(7).mx(3).flex_none().border(1.5).border_color(t.idle ?? t.dim);
+    return div().size(7).mx(3).flex_none().bg(a.status === "done" ? color : t.dim + "00");
   }
 
   render(cx) {
@@ -366,7 +369,7 @@ export default class Agents extends View {
         .gap(3)
         .flex()
         .items_center()
-        .rounded(4)
+        
         .text_size(11)
         .text_color(open ? t.dim : (t[top] ?? t.dim))
         .cursor_pointer()
@@ -376,7 +379,7 @@ export default class Agents extends View {
           this.toggleFold(a.address);
           cx.notify();
         })
-        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none())
+        .child(svg(`sprite/px/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none())
         .when(!open, (el) => el.child(String(subs.length)));
     };
 
@@ -429,7 +432,7 @@ export default class Agents extends View {
         .flex_none()
         .ml(-6)
         .p(1)
-        .rounded(4)
+        
         .text_color(awake ? (t.working ?? t.foreground) : t.dim)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(awake ? (t.working ?? t.foreground) : t.foreground))
@@ -447,7 +450,7 @@ export default class Agents extends View {
         .flex_none()
         .ml(-8)
         .p(1)
-        .rounded(4)
+        
         .text_color(lid ? (t.blocked ?? t.foreground) : t.dim)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(lid ? (t.blocked ?? t.foreground) : t.foreground))
@@ -463,7 +466,7 @@ export default class Agents extends View {
         .id(`pin-${a.address}`)
         .flex_none()
         .p(2)
-        .rounded(4)
+        
         .text_color(t.dim)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -475,7 +478,7 @@ export default class Agents extends View {
           this.hovered = null;
           cx.notify();
         })
-        .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
+        .child(svg(`sprite/px/${isPinned ? "pin-off" : "pin"}.svg`).size(12));
       // Under a space header the space goes without saying; an automatic tab number says nothing.
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
@@ -485,7 +488,7 @@ export default class Agents extends View {
         .px(8)
         .h(30)
         .flex_none()
-        .rounded(8)
+        
         .items_center()
         .gap(9)
         .when(a.focused, (el) => el.bg(t.selected))
@@ -550,7 +553,7 @@ export default class Agents extends View {
         .child(div().flex_1())
         .when(!open, (el) => el
           .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
-          .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
+          .child(svg("sprite/px/chevron-right.svg").size(12).flex_none().text_color(t.dim)));
     };
     const rows = collapsed
       ? list.flatMap(withKids)
@@ -582,7 +585,7 @@ export default class Agents extends View {
                 .hover((s) => s.text_color(t.foreground))
                 .on_click(() => openOverlay({ mod: "peon-agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
                 .tooltip(`Sort agents: ${sort.label}`)
-                .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
+                .child(svg(`sprite/px/${sort.icon}.svg`).size(12)),
             ),
         ),
       )

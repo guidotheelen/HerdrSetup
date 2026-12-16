@@ -12,7 +12,7 @@ import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { agents, spaces, terminals, focused, run, exec, hc, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
 
-const ICONS = "mods/inbox";
+const ICONS = "sprite/px";
 const KINDS = {
   question: { icon: "question", label: "Question", color: "blocked", needs: true },
   review: { icon: "review", label: "Review", color: "accent", needs: true },
@@ -214,7 +214,7 @@ export default class Inbox extends View {
       ...(m.links ?? []).map((url, i) => ({ key: `l${i}`, label: linkLabel(url), go: () => exec("open", [url]) })),
       ...(m.report ? [{ key: "r", label: "report", go: () => exec("open", [m.report]) }] : []),
     ];
-    const chip = (x) => div().id(`c-${m.id}-${x.key}`).flex_none().px(6).py(1).rounded(4).text_size(11)
+    const chip = (x) => div().id(`c-${m.id}-${x.key}`).flex_none().px(6).py(1).text_size(11)
       .text_color(t.muted).bg(t.surface).border(1).border_color(t.border).cursor_pointer()
       .hover((s) => s.text_color(t.foreground).bg(t.hover))
       .on_click((_e, cx) => { cx.stop_propagation(); this.markRead(m); x.go(); cx.notify(); })
@@ -223,16 +223,19 @@ export default class Inbox extends View {
     const hovered = this.hovered === m.id;
     const answer = this.answers.get(turn(m));
     const askable = ctx.askable.has(m.id);
-    return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2).rounded(6)
-      .bg(m.read ? "#00000000" : t.raised).cursor_pointer()
+    // An unread card is a game dialog box: a raised panel with a 2 pt frame, heavier at the bottom.
+    return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2)
+      .when(!m.read, (el) => el.bg(t.popover ?? t.raised).border(2).border_b(4).border_color(t.raised))
+      .when(m.read, (el) => el.border(2).border_color("#00000000"))
+      .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_hover((on, cx) => { if (on) this.hovered = m.id; else if (this.hovered === m.id) this.hovered = null; cx.notify(); })
       .on_click((_e, cx) => { this.open(m, live); cx.notify(); })
       .child(h_flex().gap(7).items_center()
-        .child(svg(`${ICONS}/${k.icon}.svg`).size(14).flex_none().text_color(color))
+        .child(svg(`${ICONS}/${k.icon}.svg`).size(12).flex_none().text_color(color))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .when(!hovered, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at))))
-        .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).rounded(4).text_size(13).text_color(t.dim).cursor_pointer()
+        .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).text_size(13).text_color(t.dim).cursor_pointer()
           .hover((s) => s.text_color(t.foreground).bg(t.raised))
           .on_click((_e, cx) => { cx.stop_propagation(); this.dismiss(m); cx.notify(); })
           .child("×"))))
@@ -247,10 +250,13 @@ export default class Inbox extends View {
         .text_color(answer?.startsWith("not sent") ? t.blocked : t.dim).child(answer)));
   }
 
+  // A pixel button: a 3 pt ledge under it that it sinks into while pressed.
   button(id, label, primary, t, go) {
-    return div().id(id).flex_none().max_w(260).truncate().px(10).py(2).rounded(4).text_size(11.5).font_semibold().cursor_pointer()
-      .when(primary, (el) => el.bg(t.accent).text_color(t.background).hover((s) => s.opacity(0.85)))
-      .when(!primary, (el) => el.border(1).border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
+    return div().id(id).flex_none().max_w(260).truncate().px(10).pt(2).pb(1).text_size(11.5).font_semibold().cursor_pointer()
+      .border_b(3).border_color("#00000066")
+      .active((s) => s.border_b(1).mt(2))
+      .when(primary, (el) => el.bg(t.accent).text_color(t.accent_foreground ?? t.background).hover((s) => s.opacity(0.9)))
+      .when(!primary, (el) => el.bg(t.raised).text_color(t.foreground).hover((s) => s.bg(t.hover)))
       .on_click((_e, cx) => { cx.stop_propagation(); go(cx); cx.notify(); })
       .child(label);
   }
@@ -278,10 +284,10 @@ export default class Inbox extends View {
     const first = needs.find((m) => !m.read) ?? needs[0];
     return v_flex().id("inbox").size_full().items_center().pt(8)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .child(div().id("inbox-compact").p(6).rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+      .child(div().id("inbox-compact").p(6).cursor_pointer().hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { if (first) this.open(first, ctx.live.has(first.terminal)); cx.notify(); })
         .child(svg(`${ICONS}/inbox.svg`).size(16).text_color(unread ? t.foreground : t.dim)))
-      .when(unread > 0, (el) => el.child(div().px(5).rounded(8).bg(t.blocked).text_size(10).font_bold().text_color(t.background).child(String(unread))));
+      .when(unread > 0, (el) => el.child(div().px(5).bg(t.blocked).text_size(10).font_bold().text_color(t.background).child(String(unread))));
   }
 
   render(cx) {
@@ -323,7 +329,7 @@ export default class Inbox extends View {
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .child(h_flex().px(14).pt(10).pb(4).gap(8).items_center()
         .child(div().flex_1().font_semibold().text_size(12).text_color(t.muted).child("Inbox"))
-        .when(unread > 0, (el) => el.child(div().px(6).rounded(8).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child(`${unread} new`)))
+        .when(unread > 0, (el) => el.child(div().px(6).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child(`${unread} new`)))
         .when(this.messages.some((m) => m.read), (el) => el.child(div().id("clear-read").text_size(11).text_color(t.dim).cursor_pointer()
           .hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.clearRead(); cx.notify(); })
