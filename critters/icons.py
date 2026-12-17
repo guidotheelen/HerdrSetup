@@ -6,6 +6,9 @@
     uv run critters/icons.py          write the SVGs into the pixel-spaces mod
     uv run critters/icons.py <dir>    only a preview, <dir>/icons.png
 """
+import hashlib
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -217,6 +220,16 @@ if __name__ == "__main__":
         OUT.mkdir(exist_ok=True)
         for old in OUT.glob("*.svg"):
             old.unlink()
+        # Herdr caches an image by its path, so each file name carries a hash of its pixels: a
+        # redrawn icon gets a new name and shows at once. The map from icon to file goes into the
+        # mod's main.js (its ICON_FILES line): Herdr won't import a module that is a link.
+        files = {}
         for name, rows in ICONS.items():
-            (OUT / f"{name}.svg").write_text(svg(rows))
+            text = svg(rows)
+            files[name] = f"{name}.{hashlib.sha1(text.encode()).hexdigest()[:6]}.svg"
+            (OUT / files[name]).write_text(text)
+        main = OUT.parent / "main.js"
+        text, n = re.subn(r"^const ICON_FILES = .*$", f"const ICON_FILES = {json.dumps(files, separators=(',', ':'))};", main.read_text(), count=1, flags=re.M)
+        assert n == 1, "main.js has no ICON_FILES line"
+        main.write_text(text)
         print(f"{len(ICONS)} icons in {OUT}")

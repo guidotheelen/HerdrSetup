@@ -68,12 +68,15 @@ const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Pr
 // Each space gets a pixel icon, white on its color: 8 by 8 pixels of 1.5 pt, so 3 whole
 // pixels each on Retina. Drawn by critters/icons.py; kept per space in shared("space.icons").
 // A name that starts with an emoji keeps the emoji.
+// Each icon's file in icons/, named with a hash of its pixels so a redrawn icon shows at once
+// (Herdr caches images by path). Written by critters/icons.py: don't edit by hand.
+const ICON_FILES = {"sword":"sword.d96e3d.svg","shield":"shield.34961f.svg","key":"key.555393.svg","heart":"heart.4cc1da.svg","star":"star.907ed5.svg","crown":"crown.9492a2.svg","potion":"potion.4e16b9.svg","pine":"pine.ed4dff.svg","moon":"moon.0ef1ff.svg","gem":"gem.e5572d.svg","mushroom":"mushroom.b2efae.svg","anchor":"anchor.99bded.svg","bell":"bell.bc3404.svg","flag":"flag.d95a14.svg","fish":"fish.90a2f0.svg","tower":"tower.27be41.svg","leaf":"leaf.4e0815.svg"};
 const ICONS = ["sword", "shield", "key", "heart", "star", "crown", "potion", "pine", "moon", "gem", "mushroom", "anchor", "bell", "flag", "fish", "tower", "leaf"];
 function avatar(w) {
   const emoji = EMOJI.exec(w.name)?.[0];
   const icon = (shared("space.icons") ?? {})[w.id];
-  if (emoji || !ICONS.includes(icon)) return div().text_size(10.5).font_bold().child(spaceAvatar(w.name));
-  return svg(`mods/pixel-spaces/icons/${icon}.svg`).w(16).h(16).flex_none();
+  if (emoji || !ICONS.includes(icon) || !ICON_FILES[icon]) return div().text_size(10.5).font_bold().child(spaceAvatar(w.name));
+  return svg(`mods/pixel-spaces/icons/${ICON_FILES[icon]}`).w(16).h(16).flex_none();
 }
 function spaceAvatar(name) {
   return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
