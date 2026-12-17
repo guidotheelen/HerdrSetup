@@ -1,10 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, shared, setShared, updates, layout, agents } from "herdr";
-import { rule, icon, stars } from "./kit/ui.js";
-
-// Won: stars earned today, and no agent working or waiting for you.
-const won = () => stars(shared).n > 0 && !agents().some((a) => a.status === "working" || a.status === "blocked");
+import { theme, run, props, window, shared, setShared, updates, layout } from "herdr";
+import { rule } from "./kit/ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -52,10 +49,8 @@ export default class WorkspaceChrome extends View {
     }
     return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).gap(4).items_center().text_size(13.5)
       .when(window()?.platform === "macos" && !window()?.fullscreen && !collapsed, el => el.pl(76))
-      .when(!collapsed, el => el.child(h_flex().flex_1().gap(8).items_center().child(image("frame/welcome/herdr.png").size(20)).child(won()
-          // Everything is done: HERDR IS WIN, with the flag, like the end of a level.
-          ? h_flex().gap(6).items_center().child(rule("HERDR", "YOU", { noun: t.foreground, tone: t.accent, ground: t.chrome, px: 1, gap: 4, and: { word: "WIN", tone: t.done } })).child(icon("flag", { color: t.done, px: 1.5 }))
-          : rule("HERDR", "YOU", { noun: t.foreground, tone: t.accent, ground: t.chrome, px: 1, gap: 4 }))))
+      .when(!collapsed, el => el.child(h_flex().flex_1().gap(8).items_center().child(image("frame/welcome/herdr.png").size(20)).child(
+          rule("HERDR", "YOU", { noun: t.foreground, tone: t.accent, ground: t.chrome, px: 1, gap: 4 }))))
       .when(!collapsed, el => el.child(this.button("search", svg("sprite/px/search.svg").size(12), () => run("mod.open", { name: "picker" }))))
       // On the macOS rail the traffic lights fill the row; the agents list's » unfolds it.
       .when(!(collapsed && window()?.platform === "macos"), el => el.child(this.button("sidebar-toggle", svg("sprite/px/sidebar.svg").size(12), toggleSidebar)));

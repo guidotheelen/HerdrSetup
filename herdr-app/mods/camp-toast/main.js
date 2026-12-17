@@ -5,7 +5,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, run, theme } from "herdr";
-import { state, icon, button, shade, framed } from "./kit/ui.js";
+import { state, button, shade, framed } from "./kit/ui.js";
 
 const LEVEL = { error: ["ERROR", "blocked"], warning: ["WARNING", "working"], success: ["DONE", "done"], info: ["INFO", "accent"] };
 
@@ -33,8 +33,6 @@ export default class Toast extends View {
         })
         .child(v_flex().gap(6).items_center().flex_none()
           .child(state(word, { tone, px: 1 }))
-          // Something finished: a star, like the one the status bar just counted.
-          .when(p.level === "success", (el) => el.child(icon("star", { color: t.accent, px: 1.5 })))
           .when(Boolean(p.icon), (el) => el.child(image(p.icon).w(18).h(18))))
         .child(v_flex().flex_1().overflow_hidden().gap(1)
           .child(text(login ? `${login[1]} needs a login: run` : p.title ?? "").font_semibold().text_size(13).text_color(t.foreground))

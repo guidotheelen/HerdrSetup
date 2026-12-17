@@ -179,24 +179,6 @@ export function gitState(mark, t = theme()) {
 
 // ---------- the game ----------
 
-/** Today, as the key the day's stars are kept under. */
-const today = () => new Date().toISOString().slice(0, 10);
-
-/**
- * The stars earned today, one for every agent that finished a turn: { n, at } with `at` the
- * last one's time (ms). Kept in shared state, so every mod sees them and they last a restart.
- */
-export function stars(shared) {
-  const s = shared("camp.stars");
-  return s?.day === today() ? s : { day: today(), n: 0, at: 0 };
-}
-
-/** Earns a star: the agents list calls this when an agent goes from working to done. */
-export function earnStar(shared, setShared) {
-  const s = stars(shared);
-  setShared("camp.stars", { day: s.day, n: s.n + 1, at: Date.now() });
-}
-
 // ---------- the level ----------
 
 /** A still kit sprite's file, by its plain name (the file is named by its pixels; see MANIFEST). */

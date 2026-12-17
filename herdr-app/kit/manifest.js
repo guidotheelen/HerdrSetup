@@ -40,8 +40,6 @@ export const MANIFEST = {
   "bare-and": {"name":"bare-and.888270","cols":24,"rows":11},
   "word-you": {"name":"word-you.294aa6","cols":26,"rows":15},
   "bare-you": {"name":"bare-you.3ab029","cols":22,"rows":11},
-  "word-win": {"name":"word-win.2e26a1","cols":32,"rows":15},
-  "bare-win": {"name":"bare-win.1a7111","cols":28,"rows":11},
   "word-herdr": {"name":"word-herdr.a98bf9","cols":42,"rows":15},
   "bare-herdr": {"name":"bare-herdr.fab5a1","cols":38,"rows":11},
   "word-empty": {"name":"word-empty.b6f608","cols":46,"rows":15},

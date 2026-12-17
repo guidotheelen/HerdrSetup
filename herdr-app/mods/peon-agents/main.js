@@ -3,7 +3,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, exec, checking, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
-import { state as block, title as heading, count, ground, meadow, trail, quiet, selected, motion, beatFrame, earnStar } from "./kit/ui.js";
+import { state as block, title as heading, count, ground, meadow, trail, quiet, selected, motion, beatFrame } from "./kit/ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -202,8 +202,6 @@ export default class Agents extends View {
       const s = a.status === "done" ? "idle" : a.status;
       const was = this.changed[a.address]?.s;
       if (was === s) continue;
-      // A turn finished: the camp earns a star (the status bar counts them).
-      if (was === "working" && s === "idle") earnStar(shared, setShared);
       this.changed[a.address] = { s, at: now };
       dirty = true;
     }

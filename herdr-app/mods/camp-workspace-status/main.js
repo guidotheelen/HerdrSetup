@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, watchFolder, shared } from "herdr";
-import { title, state, count, icon, meter as cells, quiet, stars, Beat } from "./kit/ui.js";
+import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, watchFolder } from "herdr";
+import { title, state, count, meter as cells, quiet } from "./kit/ui.js";
 
 function formatShortcut(keys, mac) {
   const labels = mac
@@ -73,8 +73,6 @@ export default class WorkspaceStatus extends View {
     });
     // The reset countdowns, and a window that passed its reset.
     cx.timer.every(60000, (cx) => cx.notify());
-    // A star just earned twinkles for a few seconds.
-    this.beat = new Beat(cx, () => Date.now() - stars(shared).at < 6000);
   }
 
   // One limit: its label, an 8-cell pixel meter, the percentage, and when it resets.
@@ -111,9 +109,6 @@ export default class WorkspaceStatus extends View {
       // AGENTS 9, and when someone waits, NEEDS YOU as a block with its count.
       .child(h_flex().gap(6).items_center().child(title("AGENTS", { color: t.muted, px: 1 })).child(count(list.length, { color: t.dim }))
         .when(needs > 0, el => el.child(state("NEEDS YOU", { tone: t.blocked, px: 1 })).child(count(needs, { color: t.blocked }))))
-      // Today's stars: one for every turn an agent finished.
-      .when(stars(shared).n > 0, el => el.child(h_flex().gap(5).items_center()
-        .child(icon("star", { color: t.accent, beat: this.beat.frame, px: 1.5 })).child(count(stars(shared).n, { color: t.accent }))))
       .child(div().flex_1())
       .when(Boolean(this.usage), el => {
         const u = this.usage;

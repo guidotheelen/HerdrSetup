@@ -2,8 +2,8 @@
 // single screenshot shows how the whole camp looks. Open it from the palette: "Camp: kit gallery".
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, notify, props, shared, setShared } from "herdr";
-import { title, state, rule, verb, count, object, prop, icon, pointer, check, meter, ground, meadow, trail, box, button, quiet, earnStar, Beat } from "./kit/ui.js";
+import { theme, notify, props } from "herdr";
+import { title, state, rule, verb, count, object, prop, icon, pointer, check, meter, ground, meadow, trail, box, button, quiet, Beat } from "./kit/ui.js";
 
 const STATES = [["WORKING", "working"], ["NEEDS YOU", "blocked"], ["DONE", "done"], ["NEW", "done"], ["CHANGED", "working"], ["REMOVED", "blocked"]];
 
@@ -12,8 +12,6 @@ export default class Gallery extends View {
     this.beat = new Beat(cx);
     // Opened with { toast: "success" } it posts a sample toast, to see the camp's toast mod.
     if (props()?.toast) this.toast(props().toast);
-    // Opened with { star: true } it earns a star, to see the status bar count it.
-    if (props()?.star) earnStar(shared, setShared);
   }
 
   toast(level) {
@@ -37,7 +35,6 @@ export default class Gallery extends View {
         .child(section("RULES",
           rule("INBOX", "EMPTY", { noun: t.foreground, tone: t.done, ground: ground0 }),
           rule("AGENTS", "WORKING", { noun: t.foreground, tone: t.working, ground: ground0, beat: f }),
-          rule("HERDR", "YOU", { noun: t.foreground, tone: t.accent, ground: ground0, and: { word: "WIN", tone: t.done } }),
           // A name in plain text with a joining word: the pane header and the inbox cards.
           h_flex().gap(6).items_center().child(div().text_color(t.foreground).child("Claude Code"))
             .child(verb("IS", { color: t.foreground, ground: ground0 })).child(state("NEEDS YOU", { tone: t.blocked, beat: f })),
@@ -53,7 +50,6 @@ export default class Gallery extends View {
           meter(0.34, { tone: t.done, empty: quiet(t.muted, ground0, 0.6) }), meter(0.9, { tone: t.blocked, empty: quiet(t.muted, ground0, 0.6) }),
           button("go", "Go", { tone: t.accent, text: ground0, ground: ground0 }),
           button("no", "No", { tone: t.raised, text: t.foreground, ground: ground0 }),
-          button("earn-star", "Earn a star", { tone: t.raised, text: t.foreground, ground: ground0, onClick: () => earnStar(shared, setShared) }),
           ...["success", "warning", "error", "info"].map((l) => button(`toast-${l}`, `Toast: ${l}`, { tone: t.raised, text: t.foreground, ground: ground0, onClick: () => this.toast(l) }))))
         .child(section("BOXES",
           div().w(420).child(box("card", { fill: t.popover ?? t.raised, frame: t.raised, ground: ground0,
