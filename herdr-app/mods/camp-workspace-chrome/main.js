@@ -54,7 +54,7 @@ export default class WorkspaceChrome extends View {
       .when(window()?.platform === "macos" && !window()?.fullscreen && !collapsed, el => el.pl(76))
       .when(!collapsed, el => el.child(h_flex().flex_1().gap(8).items_center().child(image("frame/welcome/herdr.png").size(20)).child(won()
           // Everything is done: HERDR IS WIN, with the flag, like the end of a level.
-          ? h_flex().gap(6).items_center().child(rule("HERDR", "WIN", { noun: t.foreground, tone: t.done, ground: t.chrome, px: 1, gap: 4 })).child(icon("flag", { color: t.done, px: 1.5 }))
+          ? h_flex().gap(6).items_center().child(rule("HERDR", "YOU", { noun: t.foreground, tone: t.accent, ground: t.chrome, px: 1, gap: 4, and: { word: "WIN", tone: t.done } })).child(icon("flag", { color: t.done, px: 1.5 }))
           : rule("HERDR", "YOU", { noun: t.foreground, tone: t.accent, ground: t.chrome, px: 1, gap: 4 }))))
       .when(!collapsed, el => el.child(this.button("search", svg("sprite/px/search.svg").size(12), () => run("mod.open", { name: "picker" }))))
       // On the macOS rail the traffic lights fill the row; the agents list's » unfolds it.

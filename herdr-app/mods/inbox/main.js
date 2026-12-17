@@ -11,7 +11,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { agents, spaces, terminals, focused, run, exec, hc, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
-import { state, title, quiet, count, rule, box, button as kitButton, ground, meadow, Beat } from "./kit/ui.js";
+import { state, title, verb, quiet, count, rule, box, button as kitButton, ground, meadow, Beat } from "./kit/ui.js";
 
 const ICONS = "sprite/px";
 const KINDS = {
@@ -234,9 +234,12 @@ export default class Inbox extends View {
       .hover((s) => s.bg(t.hover))
       .on_hover((on, cx) => { if (on) this.hovered = m.id; else if (this.hovered === m.id) this.hovered = null; cx.notify(); })
       .on_click((_e, cx) => { this.open(m, live); cx.notify(); })
-      .child(h_flex().gap(7).items_center()
-        .child(state(k.label, { tone: m.read && !k.needs ? quiet(color, t.chrome) : color, beat: !m.read && k.needs ? this.beat.frame : null, px: 1 }))
-        .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
+      // The card's first line is a rule: "TimeHub HAS QUESTION", "TimeHub IS BLOCKED".
+      .child(h_flex().gap(5).items_center()
+        .child(div().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
+        .child(div().flex_none().child(verb(k.label === "Blocked" || k.label === "Done" ? "IS" : "HAS", { color: m.read ? t.muted : t.foreground, ground: t.chrome, px: 1 })))
+        .child(div().flex_none().child(state(k.label, { tone: m.read && !k.needs ? quiet(color, t.chrome) : color, beat: !m.read && k.needs ? this.beat.frame : null, px: 1 })))
+        .child(div().flex_1())
         .when(!hovered, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at))))
         .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).text_size(13).text_color(t.dim).cursor_pointer()
           .hover((s) => s.text_color(t.foreground).bg(t.raised))
@@ -340,7 +343,8 @@ export default class Inbox extends View {
       .child(meadow({ ground: ground0, bottom: 4 }))
       .child(h_flex().px(14).pt(10).pb(4).gap(8).items_center()
         .child(div().flex_1().child(title("INBOX", { color: t.foreground })))
-        .when(unread > 0, (el) => el.child(h_flex().gap(5).items_center().child(count(unread, { color: t.blocked })).child(state("NEW", { tone: t.blocked, px: 1 }))))
+        // INBOX HAS 3 NEW
+        .when(unread > 0, (el) => el.child(h_flex().gap(5).items_center().child(verb("HAS", { color: t.foreground, ground: ground0, px: 1 })).child(count(unread, { color: t.blocked })).child(state("NEW", { tone: t.blocked, px: 1 }))))
         .when(this.messages.some((m) => m.read), (el) => el.child(div().id("clear-read").text_size(11).text_color(t.dim).cursor_pointer()
           .hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.clearRead(); cx.notify(); })

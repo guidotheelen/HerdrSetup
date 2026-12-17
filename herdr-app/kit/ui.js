@@ -122,11 +122,18 @@ export function title(word, { color, beat = null, px = PX } = {}) {
 }
 
 /** A rule, the game's sentence: a thing, IS, and a state. IS is the noun's colour, a little quiet. */
-export function rule(thing, what, { noun, tone, ground = "#000000", beat = null, px = PX, gap = 8 } = {}) {
+export function rule(thing, what, { noun, tone, ground = "#000000", beat = null, px = PX, gap = 8, op = "IS", and = null } = {}) {
+  // `op`: IS or HAS. `and`: a second state, { word, tone }, joined with AND (HERDR IS YOU AND WIN).
   return div().flex().flex_row().items_center().gap(gap).flex_none()
     .child(title(thing, { color: noun, px }))
-    .child(title("IS", { color: quiet(noun, ground, 0.25), px }))
-    .child(state(what, { tone, beat, px }));
+    .child(verb(op, { color: noun, ground, px }))
+    .child(state(what, { tone, beat, px }))
+    .when(Boolean(and), (el) => el.child(verb("AND", { color: noun, ground, px })).child(state(and.word, { tone: and.tone, px })));
+}
+
+/** A rule's joining word (IS, HAS, AND) in the noun's colour gone quiet, for a sentence whose noun is a name in plain text. */
+export function verb(word = "IS", { color, ground = "#000000", px = PX } = {}) {
+  return title(word, { color: quiet(color, ground, 0.25), px });
 }
 
 /** A number in heavy digits, for counts beside a title or a state. */

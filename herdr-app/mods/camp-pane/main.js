@@ -7,7 +7,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, layout } from "herdr";
-import { state, quiet, Beat } from "./kit/ui.js";
+import { state, verb, quiet, Beat } from "./kit/ui.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -68,6 +68,8 @@ export default class Pane extends View {
     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
     const pic = icon(p.program, 14, t.dim);
     const st = p.status;
+    const word = st === "working" ? ["WORKING", t.working, true] : st === "blocked" ? ["NEEDS YOU", t.blocked, true]
+      : st === "done" ? ["DONE", t.done, false] : p.focused ? ["YOU", t.accent, false] : null;
     const pane = p.pane;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     return h_flex()
@@ -85,11 +87,11 @@ export default class Pane extends View {
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
+      // The pane says what it is as a rule: "Claude Code IS WORKING"; the pane you are in, when
+      // nothing else is going on, IS YOU, like the brand's HERDR IS YOU.
+      .when(Boolean(word), el => el.child(verb("IS", { color: t.foreground, ground: t.background, px: 1 }))
+        .child(state(word[0], { tone: word[1], beat: word[2] ? this.beat.frame : null, px: 1 })))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
-      // The agent's state as a block, like everywhere else in the camp.
-      .when(st === "working", el => el.child(state("WORKING", { tone: t.working, beat: this.beat.frame, px: 1 })))
-      .when(st === "blocked", el => el.child(state("NEEDS YOU", { tone: t.blocked, beat: this.beat.frame, px: 1 })))
-      .when(st === "done", el => el.child(state("DONE", { tone: t.done, px: 1 })))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

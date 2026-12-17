@@ -5,7 +5,7 @@
     "motion": {
       "kind": "switch",
       "label": "Motion",
-      "description": "Let what is alive breathe: working agents, questions waiting for you, the board's objects.",
+      "description": "Let what is alive breathe: working agents, questions waiting for you, the stars.",
       "default": true
     }
   },

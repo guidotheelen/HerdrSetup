@@ -12,7 +12,7 @@ export const WORDS = [
   // change states, as the Files and Changes panels show them
   "NEW", "CHANGED", "REMOVED",
   // rules and the game's own words
-  "IS", "YOU", "WIN", "HERDR", "EMPTY",
+  "IS", "HAS", "AND", "YOU", "WIN", "HERDR", "EMPTY",
   // panels, menus, toasts and the status bar
   "FILES", "CHANGES", "MENU", "INFO", "ERROR", "WARNING", "WEEK", "5H", "STATES", "RULES", "OBJECTS", "CONTROLS", "BOXES",
 ];

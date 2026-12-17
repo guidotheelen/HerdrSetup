@@ -3,7 +3,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, notify, props, shared, setShared } from "herdr";
-import { title, state, rule, count, object, prop, icon, pointer, check, meter, ground, meadow, trail, box, button, quiet, earnStar, Beat } from "./kit/ui.js";
+import { title, state, rule, verb, count, object, prop, icon, pointer, check, meter, ground, meadow, trail, box, button, quiet, earnStar, Beat } from "./kit/ui.js";
 
 const STATES = [["WORKING", "working"], ["NEEDS YOU", "blocked"], ["DONE", "done"], ["NEW", "done"], ["CHANGED", "working"], ["REMOVED", "blocked"]];
 
@@ -36,9 +36,16 @@ export default class Gallery extends View {
           state("DONE", { tone: t.done, px: 1 }), count(42, { color: t.muted })))
         .child(section("RULES",
           rule("INBOX", "EMPTY", { noun: t.foreground, tone: t.done, ground: ground0 }),
-          rule("AGENTS", "WORKING", { noun: t.foreground, tone: t.working, ground: ground0, beat: f })))
+          rule("AGENTS", "WORKING", { noun: t.foreground, tone: t.working, ground: ground0, beat: f }),
+          rule("HERDR", "YOU", { noun: t.foreground, tone: t.accent, ground: ground0, and: { word: "WIN", tone: t.done } }),
+          // A name in plain text with a joining word: the pane header and the inbox cards.
+          h_flex().gap(6).items_center().child(div().text_color(t.foreground).child("Claude Code"))
+            .child(verb("IS", { color: t.foreground, ground: ground0 })).child(state("NEEDS YOU", { tone: t.blocked, beat: f })),
+          h_flex().gap(6).items_center().child(div().text_color(t.foreground).child("TimeHub"))
+            .child(verb("HAS", { color: t.foreground, ground: ground0 })).child(state("QUESTION", { tone: t.blocked, beat: f }))))
         .child(section("OBJECTS",
-          ...["house", "chest", "cart", "portal"].map((o, i) => object(o, { color: [t.working, t.ansi11, t.ansi13, t.done][i], beat: f, px: 3 })),
+          ...["house", "tower", "chest", "barrel", "crate", "cart", "boat", "portal", "cloud"].map((o, i) =>
+            object(o, { color: [t.working, t.working, t.ansi11, t.ansi11, t.ansi11, t.ansi13, t.ansi13, t.done, t.done][i], beat: f, px: 3 })),
           ...["sprout", "tuft", "flower", "mushroom", "pebble"].map((p) => prop(p, { color: quiet(t.done, ground0, 0.4), px: 3 })),
           ...["heart", "star", "flag"].map((n) => icon(n, { color: t.accent, beat: f, px: 3 }))))
         .child(section("CONTROLS",
@@ -51,7 +58,8 @@ export default class Gallery extends View {
         .child(section("BOXES",
           div().w(420).child(box("card", { fill: t.popover ?? t.raised, frame: t.raised, ground: ground0,
             inner: (el) => el.child(v_flex().gap(6)
-              .child(h_flex().gap(8).items_center().child(state("QUESTION", { tone: t.blocked, beat: f, px: 1 })).child(div().text_color(t.foreground).font_semibold().child("TimeHub")))
+              .child(h_flex().gap(5).items_center().child(div().text_color(t.foreground).font_semibold().child("TimeHub"))
+                .child(verb("HAS", { color: t.foreground, ground: t.raised, px: 1 })).child(state("QUESTION", { tone: t.blocked, beat: f, px: 1 })))
               .child(div().text_color(t.foreground).child("Shall I add ZF21 to the holiday codes?"))
               .child(h_flex().gap(8).child(button("y", "Go", { tone: t.accent, text: ground0, ground: t.popover ?? t.raised })).child(button("n", "No", { tone: t.raised, text: t.foreground, ground: t.popover ?? t.raised })))) })),
           v_flex().w(300).gap(10).child(trail({ ground: ground0 })).child(div().h(60).w(300).relative().overflow_hidden()
