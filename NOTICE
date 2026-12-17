@@ -5,14 +5,24 @@ Parts of this repository are derived from Herdr's own mods and layouts, which
 are licensed under the Apache License 2.0 (see LICENSE-Herdr). Each was cloned
 from Herdr 0.1.x and then modified; they remain under the Apache License 2.0:
 
-  herdr-app/mods/peon-agents             from Herdr's `agents` mod: critters per agent, caffeine and skull cans, pixel icons
-  herdr-app/mods/pixel-spaces            from Herdr's `spaces` mod: a pixel icon per space, pixel icons
+  herdr-app/mods/peon-agents             from Herdr's `agents` mod: critters per agent, caffeine and skull cans, pixel icons, the pixel kit
+  herdr-app/mods/pixel-spaces            from Herdr's `spaces` mod: a pixel icon per space, pixel icons, the pixel kit
   herdr-app/mods/camp-workspace-chrome   from Herdr's `workspace-chrome` mod: pixel icons, square corners
   herdr-app/mods/camp-tabs               from Herdr's `tabs` mod: pixel icons, square corners
   herdr-app/mods/camp-pane               from Herdr's `pane` mod: pixel icons, square corners
   herdr-app/mods/camp-workspace-status   from Herdr's `workspace-status` mod: pixel icons
+  herdr-app/mods/camp-toast              from Herdr's `toast` mod: drawn with the pixel kit (a dialog box, the level as a block)
+  herdr-app/mods/camp-menu               from Herdr's `menu` mod: a dialog box, a title word, the kit's pointer, pixel icons
+  herdr-app/mods/camp-new-menu           from Herdr's `new-menu` mod: a dialog box, pixel titles and digits, pixel icons
+  herdr-app/mods/camp-files              from Herdr's `files` mod: pixel title, git states as blocks, square corners
+  herdr-app/mods/camp-changes            from Herdr's `changes` mod: pixel title and count, git states as blocks, the pointer, the kit's button
   herdr-app/layouts/inbox.json           from Herdr's `main` layout: the inbox column and these mods
   herdr-app/layouts/camp.json            from inbox.json: the camp theme, fonts and frames
 
 Fonts in herdr-app/fonts keep their own licences: Pixel Operator (CC0 1.0,
-LICENSE-PixelOperator.txt) and Departure Mono (SIL OFL 1.1, LICENSE-DepartureMono.txt).
+LICENSE-PixelOperator.txt) and Departure Mono (SIL OFL 1.1, LICENSE-DepartureMono.txt);
+DepartureMono-Regular.ttf is the same font converted to TrueType outlines.
+
+herdr-app/kit and its sprites (herdr-app/sprite/kit) are this setup's own. They follow the
+rules of puzzle games like Baba Is You (words as blocks, objects that breathe), but none of
+that game's art, palette or lettering.

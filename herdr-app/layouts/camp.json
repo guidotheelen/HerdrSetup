@@ -1,6 +1,16 @@
 {
   "id": "root",
   "type": "row",
+  "options": {
+    "motion": {
+      "kind": "switch",
+      "label": "Motion",
+      "description": "Let what is alive breathe: working agents, questions waiting for you, the board's objects.",
+      "default": true
+    }
+  },
+  "toast": "camp-toast",
+  "terminal_menu": "camp-menu",
   "background": "canvas",
   "terminal_padding": [
     12,
@@ -105,33 +115,100 @@
           "type": "row",
           "children": [
             {
-              "id": "main",
-              "type": "block",
-              "content": {
-                "tab": "active",
-                "pane": {
-                  "header": {
-                    "content": {
-                      "mod": "camp-pane"
+              "id": "main-frame",
+              "type": "column",
+              "resizable": false,
+              "children": [
+                {
+                  "id": "frame-top",
+                  "type": "block",
+                  "content": {
+                    "mod": "camp-frame",
+                    "props": {
+                      "edge": "top"
+                    }
+                  },
+                  "size": {
+                    "px": 6
+                  }
+                },
+                {
+                  "id": "main-row",
+                  "type": "row",
+                  "resizable": false,
+                  "children": [
+                    {
+                      "id": "frame-left",
+                      "type": "block",
+                      "content": {
+                        "mod": "camp-frame",
+                        "props": {
+                          "edge": "left"
+                        }
+                      },
+                      "size": {
+                        "px": 6
+                      }
                     },
-                    "reveal": "always",
-                    "height": 30,
-                    "position": "top"
+                    {
+                      "id": "main",
+                      "type": "block",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "header": {
+                            "content": {
+                              "mod": "camp-pane"
+                            },
+                            "reveal": "always",
+                            "height": 30,
+                            "position": "top"
+                          },
+                          "background": "background",
+                          "border": {
+                            "width": 0,
+                            "color": "border"
+                          },
+                          "focus": {
+                            "width": 0,
+                            "color": "accent"
+                          },
+                          "radius": 0,
+                          "gap": 8,
+                          "lone": true,
+                          "veil": 0.25
+                        }
+                      }
+                    },
+                    {
+                      "id": "frame-right",
+                      "type": "block",
+                      "content": {
+                        "mod": "camp-frame",
+                        "props": {
+                          "edge": "right"
+                        }
+                      },
+                      "size": {
+                        "px": 6
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "frame-bottom",
+                  "type": "block",
+                  "content": {
+                    "mod": "camp-frame",
+                    "props": {
+                      "edge": "bottom"
+                    }
                   },
-                  "background": "background",
-                  "border": {
-                    "width": 2,
-                    "color": "border"
-                  },
-                  "focus": {
-                    "width": 2,
-                    "color": "accent"
-                  },
-                  "radius": 0,
-                  "gap": 8,
-                  "lone": true
+                  "size": {
+                    "px": 6
+                  }
                 }
-              }
+              ]
             },
             {
               "id": "panel",
@@ -145,14 +222,14 @@
                       "id": "files",
                       "type": "block",
                       "content": {
-                        "mod": "files"
+                        "mod": "camp-files"
                       }
                     },
                     {
                       "id": "changes",
                       "type": "block",
                       "content": {
-                        "mod": "changes"
+                        "mod": "camp-changes"
                       }
                     }
                   ],

@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, watchFolder } from "herdr";
+import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, watchFolder, shared } from "herdr";
+import { title, state, count, icon, meter as cells, quiet, stars, Beat } from "./kit/ui.js";
 
 function formatShortcut(keys, mac) {
   const labels = mac
@@ -72,6 +73,8 @@ export default class WorkspaceStatus extends View {
     });
     // The reset countdowns, and a window that passed its reset.
     cx.timer.every(60000, (cx) => cx.notify());
+    // A star just earned twinkles for a few seconds.
+    this.beat = new Beat(cx, () => Date.now() - stars(shared).at < 6000);
   }
 
   // One limit: its label, an 8-cell pixel meter, the percentage, and when it resets.
@@ -80,12 +83,10 @@ export default class WorkspaceStatus extends View {
     const passed = typeof resets === "number" && resets * 1000 <= Date.now();
     const pct = passed ? 0 : Math.round(used);
     const color = pct < 50 ? t.done : pct < 80 ? t.working : t.blocked;
-    const lit = Math.min(8, Math.ceil(pct / 12.5));
-    const cells = h_flex().gap(1);
-    for (let i = 0; i < 8; i++) cells.child(div().w(3).h(8).bg(i < lit ? color : t.raised));
+    // The kit's meter: eight flat cells, the used ones in the limit's colour.
     return h_flex().gap(6).items_center()
-      .child(name)
-      .child(cells)
+      .child(title(name.toUpperCase(), { color: t.muted, px: 1 }))
+      .child(cells(pct / 100, { tone: color, empty: quiet(t.muted, t.chrome, 0.6), px: 1.5 }))
       .child(div().text_color(color).child(`${pct}%`))
       .when(typeof resets === "number" && !passed, el => el.child(div().text_color(t.dim).child(until(resets))));
   }
@@ -107,8 +108,12 @@ export default class WorkspaceStatus extends View {
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
       .when(Boolean(space?.branch), el => el.child(label("branch", space.branch)))
-      .child(h_flex().gap(6).items_center().child(div().size(6).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
-        .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} ${needs === 1 ? "needs" : "need"} you`))))
+      // AGENTS 9, and when someone waits, NEEDS YOU as a block with its count.
+      .child(h_flex().gap(6).items_center().child(title("AGENTS", { color: t.muted, px: 1 })).child(count(list.length, { color: t.dim }))
+        .when(needs > 0, el => el.child(state("NEEDS YOU", { tone: t.blocked, px: 1 })).child(count(needs, { color: t.blocked }))))
+      // Today's stars: one for every turn an agent finished.
+      .when(stars(shared).n > 0, el => el.child(h_flex().gap(5).items_center()
+        .child(icon("star", { color: t.accent, beat: this.beat.frame, px: 1.5 })).child(count(stars(shared).n, { color: t.accent }))))
       .child(div().flex_1())
       .when(Boolean(this.usage), el => {
         const u = this.usage;

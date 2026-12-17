@@ -6,6 +6,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { title, count, ground, selected } from "./kit/ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -72,7 +73,7 @@ function avatar(w) {
   const emoji = EMOJI.exec(w.name)?.[0];
   const icon = (shared("space.icons") ?? {})[w.id];
   if (emoji || !ICONS.includes(icon)) return div().text_size(10.5).font_bold().child(spaceAvatar(w.name));
-  return svg(`mods/pixel-spaces/icons/${icon}.svg`).w(12).h(12).flex_none();
+  return svg(`mods/pixel-spaces/icons/${icon}.svg`).w(16).h(16).flex_none();
 }
 function spaceAvatar(name) {
   return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
@@ -312,7 +313,7 @@ export default class Spaces extends View {
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    openOverlay({ mod: "camp-menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
   }
 
   orderingDue(now) {
@@ -486,7 +487,8 @@ export default class Spaces extends View {
       .flex_none()
       .justify_center()
       
-      .when(on, (el) => el.bg(t.selected))
+      // The selected space is a raised block with clipped corners and the pointer, like a cursor on a level map.
+      .when(on, (el) => selected(el, { t, ground: t.chrome }))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
@@ -523,7 +525,8 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("sprite/px/branch.svg").size(12).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().bg(fill).items_center().justify_center().text_color("#ffffff").child(avatar(w))))
+          // A space is one object in one flat colour: its icon in its colour, no tile behind it.
+          .when(!tree, el => el.child(h_flex().size(18).flex_none().items_center().justify_center().text_color(fill).child(avatar(w))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
@@ -578,10 +581,12 @@ export default class Spaces extends View {
       this.revealedAt = this.activeAt;
       if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
     }
-    return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
-      .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
+    // The list is a patch of ground on the map: still clumps a shade off the sidebar.
+    return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13).relative().overflow_hidden()
+      .child(ground(0, { ground: t.chrome }))
+      .child(h_flex().h(40).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
-        .when(!collapsed, el => el.child("Spaces"))
+        .when(!collapsed, el => el.child(h_flex().gap(8).items_end().child(title("SPACES", { color: t.foreground })).child(count(sp.length, { color: t.dim }))))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("sprite/px/plus.svg").size(12))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)

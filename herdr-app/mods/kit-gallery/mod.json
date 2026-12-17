@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "palette": [
+    { "title": "Camp: kit gallery", "command": "tab.new", "args": { "name": "Gallery", "mod": "kit-gallery", "props": {} }, "words": "kit gallery pixel components game" }
+  ]
+}

@@ -11,6 +11,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { agents, spaces, terminals, focused, run, exec, hc, theme, home, readTextFile, writeTextFile, watchFolder } from "herdr";
+import { state, title, quiet, count, rule, box, button as kitButton, ground, meadow, Beat } from "./kit/ui.js";
 
 const ICONS = "sprite/px";
 const KINDS = {
@@ -108,6 +109,8 @@ export default class Inbox extends View {
     });
     // Only the "5m ago" labels change with time.
     cx.timer.every(60000, (cx) => cx.notify());
+    // Kind plates of unread cards that need you breathe; the rest of the inbox is still.
+    this.beat = new Beat(cx, () => (this.messages ?? []).some((m) => !m.read && kindOf(m).needs));
     // The empty inbox's scene and its frames, only while the inbox is empty.
     this.frame = 0;
     this.scene = Math.floor(Math.random() * SCENES.length);
@@ -223,16 +226,16 @@ export default class Inbox extends View {
     const hovered = this.hovered === m.id;
     const answer = this.answers.get(turn(m));
     const askable = ctx.askable.has(m.id);
-    // An unread card is a game dialog box: a raised panel with a 2 pt frame, heavier at the bottom.
-    return v_flex().id(`m-${m.id}`).w_full().px(8).py(7).gap(2)
-      .when(!m.read, (el) => el.bg(t.popover ?? t.raised).border(2).border_b(4).border_color(t.raised))
-      .when(m.read, (el) => el.border(2).border_color("#00000000"))
+    // An unread card is a game dialog box (kit box: a raised panel, a heavier frame along the
+    // bottom, clipped corners); a read one lies flat on the ground.
+    const card = v_flex().id(`mc-${m.id}`).w_full().gap(2)
+      .when(m.read, (el) => el.px(10).py(9))
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_hover((on, cx) => { if (on) this.hovered = m.id; else if (this.hovered === m.id) this.hovered = null; cx.notify(); })
       .on_click((_e, cx) => { this.open(m, live); cx.notify(); })
       .child(h_flex().gap(7).items_center()
-        .child(svg(`${ICONS}/${k.icon}.svg`).size(12).flex_none().text_color(color))
+        .child(state(k.label, { tone: m.read && !k.needs ? quiet(color, t.chrome) : color, beat: !m.read && k.needs ? this.beat.frame : null, px: 1 }))
         .child(div().flex_1().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .when(!hovered, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at))))
         .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).text_size(13).text_color(t.dim).cursor_pointer()
@@ -248,17 +251,18 @@ export default class Inbox extends View {
         this.button(`a-${m.id}-${says}`, label, primary, t, (cx) => this.answer(m, says, cx))))))
       .when(Boolean(answer), (el) => el.child(div().pl(21).pt(2).text_size(11).truncate()
         .text_color(answer?.startsWith("not sent") ? t.blocked : t.dim).child(answer)));
+    if (m.read) return card;
+    return box(`m-${m.id}`, { fill: t.popover ?? t.raised, frame: t.raised, ground: t.chrome, inner: (el) => el.child(card) });
   }
 
-  // A pixel button: a 3 pt ledge under it that it sinks into while pressed.
+  // A game button from the kit: a block with a darker lip under it and clipped corners.
   button(id, label, primary, t, go) {
-    return div().id(id).flex_none().max_w(260).truncate().px(10).pt(2).pb(1).text_size(11.5).font_semibold().cursor_pointer()
-      .border_b(3).border_color("#00000066")
-      .active((s) => s.border_b(1).mt(2))
-      .when(primary, (el) => el.bg(t.accent).text_color(t.accent_foreground ?? t.background).hover((s) => s.opacity(0.9)))
-      .when(!primary, (el) => el.bg(t.raised).text_color(t.foreground).hover((s) => s.bg(t.hover)))
-      .on_click((_e, cx) => { cx.stop_propagation(); go(cx); cx.notify(); })
-      .child(label);
+    const ground0 = t.popover ?? t.raised;
+    return kitButton(id, label, {
+      tone: primary ? t.accent : t.raised, text: primary ? (t.accent_foreground ?? t.background) : t.foreground,
+      ground: ground0, size: 11.5, px: 10,
+      onClick: (_e, cx) => { cx.stop_propagation(); go(cx); cx.notify(); },
+    });
   }
 
   // Nothing needs you and nothing runs: a scene, with every frame mounted and one shown,
@@ -269,14 +273,17 @@ export default class Inbox extends View {
     return v_flex().w_full().items_center().pt(28).pb(12).gap(10)
       .child(div().relative().w(w).h(h).flex_none().children(Array.from({ length: EMBLEM_FRAMES }, (_, k) =>
         image(`${EMBLEM}/${name}-${k}.png`).absolute().top(0).left(0).w(w).h(h).opacity(k === this.frame ? 1 : 0))))
+      // The game's sentence for an empty inbox, then the scene's own caption.
+      .child(rule("INBOX", "EMPTY", { noun: t.foreground, tone: t.done, ground: t.chrome, px: 1, gap: 4 }))
       .child(div().text_size(12.5).text_color(t.muted).child(caption))
       .child(div().px(16).text_size(11.5).text_color(t.dim).text_center().child("Sessions report here when they need you or finish."));
   }
 
-  heading(label, count, t, color) {
+  // A heading: a breathing block for what needs you, bare letters for the rest.
+  heading(label, n, t, needs = false) {
     return h_flex().px(8).pt(6).gap(6).items_center().text_size(11).font_semibold()
-      .child(div().text_color(color ?? t.muted).child(label))
-      .child(div().text_color(t.dim).child(String(count)));
+      .child(needs ? state(label, { tone: t.blocked, beat: this.beat.frame }) : title(label, { color: t.muted }))
+      .child(count(n, { color: t.dim }));
   }
 
   // The sidebar folded to icons: one button with the unread count, to the oldest unread question.
@@ -311,10 +318,10 @@ export default class Inbox extends View {
     if ((this.size?.width ?? 999) < 120) return this.compact(t, unread, needs, ctx);
 
     const shownUpdates = this.showRead ? updates : updates.filter((m) => !m.read);
-    const quiet = needs.length === 0 && shownUpdates.length === 0;
-    if (quiet && this.wasBusy) this.scene = (this.scene + 1) % SCENES.length;
-    this.wasBusy = !quiet;
-    this.quiet = quiet;
+    const calm = needs.length === 0 && shownUpdates.length === 0;
+    if (calm && this.wasBusy) this.scene = (this.scene + 1) % SCENES.length;
+    this.wasBusy = !calm;
+    this.quiet = calm;
     const hiddenRead = updates.length - shownUpdates.length;
     // Cards that can be answered now: from a live session whose turn is over, and only its
     // newest card, since Go answers what the session said last.
@@ -325,11 +332,15 @@ export default class Inbox extends View {
       && WAITING.has(ctx.agents.get(m.terminal)?.status)).map((m) => m.id));
     const sortNeeds = [...needs].sort((a, b) => Number(a.read) - Number(b.read) || (b.at ?? "").localeCompare(a.at ?? ""));
 
-    return v_flex().id("inbox").size_full().gap(2).text_size(12.8)
+    // The inbox is a camp of its own on the map: ground under it, a meadow along the bottom.
+    const ground0 = t.chrome;
+    return v_flex().id("inbox").size_full().gap(2).text_size(12.8).relative().overflow_hidden()
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
+      .child(ground(1, { ground: ground0 }))
+      .child(meadow({ ground: ground0, bottom: 4 }))
       .child(h_flex().px(14).pt(10).pb(4).gap(8).items_center()
-        .child(div().flex_1().font_semibold().text_size(12).text_color(t.muted).child("Inbox"))
-        .when(unread > 0, (el) => el.child(div().px(6).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child(`${unread} new`)))
+        .child(div().flex_1().child(title("INBOX", { color: t.foreground })))
+        .when(unread > 0, (el) => el.child(h_flex().gap(5).items_center().child(count(unread, { color: t.blocked })).child(state("NEW", { tone: t.blocked, px: 1 }))))
         .when(this.messages.some((m) => m.read), (el) => el.child(div().id("clear-read").text_size(11).text_color(t.dim).cursor_pointer()
           .hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.clearRead(); cx.notify(); })
@@ -337,7 +348,7 @@ export default class Inbox extends View {
       .child(v_flex().id("inbox-list").flex_1().min_h(0).px(6).pb(8).gap(2).overflow_y_scrollbar()
         .when(Boolean(this.error), (el) => el.child(div().px(8).text_size(11.5).text_color(t.blocked).child(`Inbox unreadable: ${this.error}`)))
         .when(this.quiet, (el) => el.child(this.emblem(t)))
-        .when(needs.length > 0, (el) => el.child(this.heading("Needs you", needs.filter((m) => !m.read).length || needs.length, t, t.blocked))
+        .when(needs.length > 0, (el) => el.child(this.heading("Needs you", needs.filter((m) => !m.read).length || needs.length, t, true))
           .children(sortNeeds.map((m) => this.row(m, t, ctx))))
         .when(shownUpdates.length > 0, (el) => el.child(this.heading("Updates", shownUpdates.length, t))
           .children(shownUpdates.slice(0, UPDATES_SHOWN).map((m) => this.row(m, t, ctx))))

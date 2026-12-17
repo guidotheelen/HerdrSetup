@@ -48,7 +48,26 @@ link herdr-core/templates          "$HOME/.config/herdr-core/templates"
 link herdr/config.toml             "$HOME/.config/herdr/config.toml"
 
 # Mods per file: Herdr writes gpui-kit.d.ts into each mod folder itself.
-for f in "$repo"/herdr-app/mods/*/*; do
-  rel=${f#"$repo"/}
-  link "$rel" "$app/${rel#herdr-app/}"
+# Herdr refuses to import a module that is a link resolving outside ~/.config/herdr-app (only
+# main.js may be one), so a mod with modules in subfolders is copied instead, without a backup of what
+# was there: run this again after editing it.
+for m in "$repo"/herdr-app/mods/*; do
+  name=${m##*/}
+  if [ -n "$(find "$m" -mindepth 2 \( -name '*.js' -o -name '*.mjs' \) | head -1)" ]; then
+    echo "copy  $app/mods/$name <- $m"
+    [ -n "$dry" ] || rsync -a --delete --exclude gpui-kit.d.ts --exclude jsconfig.json --exclude kit --exclude test "$m/" "$app/mods/$name/"
+    continue
+  fi
+  for f in "$m"/*; do
+    rel=${f#"$repo"/}
+    link "$rel" "$app/${rel#herdr-app/}"
+  done
+done
+
+# The pixel kit (herdr-app/kit: alphabet, word plates, breathing, frame helpers) as real files in
+# every mod's own kit/ folder: a mod may import only from its own folder.
+for m in "$repo"/herdr-app/mods/*; do
+  name=${m##*/}
+  echo "kit   $app/mods/$name/kit"
+  [ -n "$dry" ] || rsync -a --delete --exclude gpui-kit.d.ts --exclude "*.test.mjs" "$repo/herdr-app/kit/" "$app/mods/$name/kit/"
 done

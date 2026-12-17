@@ -3,6 +3,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, exec, checking, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { state as block, title as heading, count, ground, meadow, trail, quiet, selected, motion, beatFrame, earnStar } from "./kit/ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -60,6 +61,8 @@ const SORTS = [
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
+// The states that are alive on the pixel board: their plates breathe.
+const ALIVE = new Set(["working", "blocked"]);
 
 function duration(ms) {
   const m = Math.floor(ms / 60000);
@@ -178,8 +181,13 @@ export default class Agents extends View {
       if (this.frame % 10 === 0) assignCritters();
       if (this.frame % 450 === 1) caffeinate();
       const peons = agents().filter((a) => isPeon(a.program, a.app));
-      if (peons.some((a) => MOVING.has(a.status)) || (peons.length && this.frame % IDLE_EVERY === 0)) cx.notify();
+      if (motion() && (peons.some((a) => MOVING.has(a.status)) || (peons.length && this.frame % IDLE_EVERY === 0))) cx.notify();
     });
+  }
+
+  /** The kit's breathing beat, read on the critters' 100 ms clock; null when nothing may move. */
+  beat() {
+    return beatFrame();
   }
 
   toggleFold(id) {
@@ -192,7 +200,10 @@ export default class Agents extends View {
     let dirty = false;
     for (const a of list) {
       const s = a.status === "done" ? "idle" : a.status;
-      if (this.changed[a.address]?.s === s) continue;
+      const was = this.changed[a.address]?.s;
+      if (was === s) continue;
+      // A turn finished: the camp earns a star (the status bar counts them).
+      if (was === "working" && s === "idle") earnStar(shared, setShared);
       this.changed[a.address] = { s, at: now };
       dirty = true;
     }
@@ -310,7 +321,7 @@ export default class Agents extends View {
       .children([0, 1, 2, 3].map((k) => svg(`sprite/px/torch-${k}.svg`).absolute().top(0).left(0).size(12)
         .opacity(k === Math.floor(this.frame / 2) % 4 ? 1 : 0)));
     if (a.status === "blocked" && compact) return div().size(14).flex_none().bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-    if (a.status === "blocked") return div().flex_none().px(6).h(18).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
+    if (a.status === "blocked") return div().flex_none().child(block("NEEDS YOU", { tone: t.blocked, beat: this.beat(), px: 1 }));
     // Idle: a ring; done: a dot.
     if (a.status === "idle") return div().size(7).mx(3).flex_none().border(1.5).border_color(t.idle ?? t.dim);
     return div().size(7).mx(3).flex_none().bg(a.status === "done" ? color : t.dim + "00");
@@ -491,7 +502,7 @@ export default class Agents extends View {
         
         .items_center()
         .gap(9)
-        .when(a.focused, (el) => el.bg(t.selected))
+        .when(a.focused, (el) => selected(el, { t, ground: t.chrome }))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
         .on_hover((on, cx) => {
@@ -548,8 +559,11 @@ export default class Agents extends View {
           this.toggleFold(g.id);
           cx.notify();
         })
-        .child(div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
-        .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
+        // A state is one of the board's words, a block; a space keeps its own name as text.
+        .child(byPriority
+          ? block(g.label, { tone: t[g.status] ?? quiet(t.muted, t.chrome, 0.4), beat: ALIVE.has(g.status) ? this.beat() : null })
+          : div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
+        .when(byPriority || !open, (el) => el.child(count(g.members.length, { color: t.dim })))
         .child(div().flex_1())
         .when(!open, (el) => el
           .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
@@ -559,13 +573,19 @@ export default class Agents extends View {
       ? list.flatMap(withKids)
       : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
 
+    // The agents' camp: ground under it, a hand-drawn path from the spaces above, and a meadow
+    // growing along the bottom, behind the list.
+    const ground0 = t.chrome;
     return v_flex()
       .size_full()
       .min_h(0)
-      .bg(t.chrome)
-      .border_t(1)
-      .border_color(t.border)
+      .bg(ground0)
+      .relative()
+      .overflow_hidden()
       .text_size(13)
+      .child(ground(2, { ground: ground0 }))
+      .when(!collapsed, (el) => el.child(meadow({ ground: ground0, bottom: 4 })))
+      .child(div().absolute().top(0).left(0).right(0).child(trail({ ground: ground0 })))
       .when(!collapsed, (el) =>
         el.child(
           h_flex()
@@ -576,7 +596,7 @@ export default class Agents extends View {
             .flex_none()
             .items_center()
             .justify_between()
-            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
+            .child(h_flex().gap(8).items_end().child(heading("AGENTS", { color: t.foreground })).child(count(list.length, { color: t.dim })))
             .child(
               div()
                 .id("ag-sort")

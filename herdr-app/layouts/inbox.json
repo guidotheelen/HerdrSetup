@@ -5,6 +5,14 @@
     "version": "0.1.15"
   },
   "type": "row",
+  "options": {
+    "motion": {
+      "kind": "switch",
+      "label": "Motion",
+      "description": "Let what is alive breathe: working agents, questions waiting for you, the board's objects.",
+      "default": true
+    }
+  },
   "children": [
     {
       "id": "sidebar",
