@@ -13,9 +13,10 @@
   "terminal_menu": "camp-menu",
   "background": "canvas",
   "terminal_padding": [
-    12,
-    12
+    20,
+    16
   ],
+  "terminal_line_height": 1.15,
   "divider": {
     "width": 2,
     "color": "border"
