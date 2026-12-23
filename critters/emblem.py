@@ -416,10 +416,17 @@ def windmill(c: Canvas) -> None:
         "######......######",
         "######......######",
     ])
-    # The sails, upright and then aslant: one arm, turned four times about the hub.
-    arm = [(r, 0) for r in range(9)] + [(r, 1) for r in range(3, 9)]
-    if c.i >= 2:
-        arm = [(r, r) for r in range(7)] + [(r + 1, r) for r in range(2, 7)]
+    # The sails, a sixteenth of a turn a pose, so four poses bring each arm to the
+    # next one's place: one arm, its cloth on the leading side, turned four times about the hub.
+    line, cloth = [
+        (lambda r: (r, 0), (0, 1)),
+        (lambda r: (r, r // 2), (0, 1)),
+        (lambda r: (r, r), (0, 1)),
+        (lambda r: (r // 2, r), (-1, 0)),
+    ][c.i]
+    reach = 7 if c.i == 2 else 8 if c.i else 9
+    arm = [line(r) for r in range(reach)]
+    arm += [(x + cloth[0], y + cloth[1]) for x, y in arm[3:]]
     pts = [p for x, y in arm for p in ((x, y), (-y, x), (-x, -y), (y, -x))]
     pts = [(20 + x, 9 + y) for x, y in pts]
     cut(c, pts)
