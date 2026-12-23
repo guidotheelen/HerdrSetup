@@ -106,8 +106,17 @@ def extract(sheet: str) -> None:
 # ── anatomy ──────────────────────────────────────────────────────────────────────────
 
 # Figures whose head reaches lower than the body plan says: figure -> rows of head.
-# 22 is mostly horned skull, 23 a small imp with a big head, 25 horns over a short body.
-HEAD_ROWS = {22: 9, 23: 9, 25: 6}
+# 22 is mostly horned skull, 23 a small imp with a big head, 25 horns over a short body,
+# 26 a small bald head on a tall round body.
+HEAD_ROWS = {22: 9, 23: 9, 25: 6, 26: 6}
+# Figures whose torso is wider than the 6-wide band: figure -> half its width. Without this the
+# sides of 26's bare belly would swing along with his arms.
+BELLY = {26: 6}
+# How much higher an arm swung overhead reaches: figure -> rows. 26's shoulders sit low on his
+# round body, so mirrored arms alone would stop under his chin.
+REACH = {26: 2}
+# Figures that stretch without raising the head: over 26's wide body it looks like it comes off.
+STEADY_HEAD = {26}
 # Eyes drawn as pixels rather than holes: figure -> pixels, switched off for a blink.
 # 1 has one big eye in the middle of its swirly head.
 EYES = {1: {(5, 2), (6, 2), (5, 3), (6, 3)}}
@@ -122,8 +131,9 @@ PROPS = {20: lambda x, y: x >= 10, 21: lambda x, y: x >= 10,
 
 class Figure:
     def __init__(self, rows: list[str], head_rows: int | None = None, eyes: set | None = None,
-                 still: set | None = None, prop=None):
+                 still: set | None = None, prop=None, belly: int = 3, reach: int = 0):
         self.rows = rows
+        self.reach = reach
         self.h, self.w = len(rows), len(rows[0])
         self.head_rows = head_rows or self.h - 8
         # the row the arms hang from (and swing up around)
@@ -133,7 +143,7 @@ class Figure:
         # The body's middle is between the feet: a weapon can make the figure wider on one side.
         feet = [x for x, c in enumerate(rows[-1]) if c == "#"]
         self.cx = cx = (min(feet) + max(feet) + 1) // 2
-        band = range(cx - 3, cx + 3)
+        band = range(cx - belly, cx + belly)
         self.head, self.torso, self.arm_l, self.arm_r, self.leg_l, self.leg_r = (set() for _ in range(6))
         self.prop = set()
         for y, row in enumerate(rows):
@@ -245,7 +255,7 @@ def pose(f: Figure, *, lift=0, head=(0, 0), arm_l=0, arm_r=0, up_l=False, up_r=F
             if y == drop:
                 continue
             if up:  # mirror the arm about the shoulder row: the curl points up
-                y = 2 * shoulder - y
+                y = 2 * shoulder - y - f.reach
             put(x + carry[0], y - lift + dy + carry[1] + row_shift(y if not up else shoulder))
     for x, y in f.prop:
         put(x + carry[0], y - lift + arm_r + carry[1])
@@ -321,7 +331,7 @@ def idle(f: Figure, seed: int) -> list[Image.Image]:
     (arms overhead) and some rise on their toes."""
     habit = pick(seed, "habit", 3)
     shrug = [dict(arm_l=-1, arm_r=-1, head=(0, 1)),           # shoulders up, head sunk
-             dict(up_l=True, up_r=True, head=(0, -1)),          # a stretch
+             dict(up_l=True, up_r=True, head=(0, 0 if seed in STEADY_HEAD else -1)),  # a stretch
              dict(lift=1, plant_l=True, plant_r=True)][habit]   # up on its toes
     right, left = dict(head=(1, 0), look=1), dict(head=(-1, 0), look=-1)
     if pick(seed, "look", 2):
@@ -477,7 +487,7 @@ STATES = {"idle": idle, "working": working, "blocked": blocked, "done": done}
 # ── output ───────────────────────────────────────────────────────────────────────────
 
 def figures() -> list[Figure]:
-    return [Figure(rows, HEAD_ROWS.get(n), EYES.get(n), STILL.get(n), PROPS.get(n)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
+    return [Figure(rows, HEAD_ROWS.get(n), EYES.get(n), STILL.get(n), PROPS.get(n), BELLY.get(n, 3), REACH.get(n, 0)) for n, rows in enumerate(json.loads(FIGURES.read_text()))]
 
 
 def render() -> None:

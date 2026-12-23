@@ -21,7 +21,7 @@ Every session reports to one Inbox in Herdr's sidebar. There is no orchestrator 
 | `herdr-app/fonts` | `~/.config/herdr-app/fonts` | Pixel Operator (CC0) and Departure Mono (OFL), with their licences. |
 | `herdr-app/sounds` | `~/.config/herdr-app/sounds` | Short, soft, wooden done (two notes rising) and blocked (two knocks falling) sounds: kalimba and marimba plucks with a little room echo, synthesised by `critters/chime.py`, nothing sampled. Name them in `settings.json`: `"sounds": { "done": "sounds/done.mp3", "blocked": "sounds/blocked.mp3" }`. |
 | `herdr-app/sprite` | `~/.config/herdr-app/sprite` | The critters' frames, made by `critters/make.py`, the empty Inbox's scenes, made by `critters/emblem.py`, the interface's 8 by 8 pixel icons in `px/` (with the torch the working spinner flickers through), made by `critters/px.py`, the kit's word plates in `kit/` (three breathing frames each), made by `node critters/kit.mjs`, and the Claude tab icon. |
-| `critters/` | not installed | `figures.json` (the 26 figures as bitmaps), `make.py` (extracts and animates them), `demo.py` with its `demo.gif`, and `emblem.py`, the eight scenes the empty Inbox takes turns showing (a keep, a camp, an owl, a flock, a ship, a mushroom house, a windmill and a dragon), their outlines breathing like the tags, `icons.py`, the spaces' pixel icons, and `appicon.py`, the far-off pixel sheep it sets as `/Applications/Herdr.app`'s icon (`appicon.png`). |
+| `critters/` | not installed | `figures.json` (the 27 figures as bitmaps), `make.py` (extracts and animates them), `demo.py` with its `demo.gif`, and `emblem.py`, the eight scenes the empty Inbox takes turns showing (a keep, a camp, an owl, a flock, a ship, a mushroom house, a windmill and a dragon), their outlines breathing like the tags, `icons.py`, the spaces' pixel icons, and `appicon.py`, the far-off pixel sheep it sets as `/Applications/Herdr.app`'s icon (`appicon.png`). |
 | `herdr-app/layouts/inbox.json` | `~/.config/herdr-app/layouts/inbox.json` | Layout cloned from `main`: pixel spaces and peon agents in the left sidebar, the inbox as a 340 px column on the right. |
 | `herdr-app/keys.json` | `~/.config/herdr-app/keys.json` | Key bindings. Adds `cmd-g` for lazygit on the right. |
 | `herdr-app/programs.json` | `~/.config/herdr-app/programs.json` | The sprite icon for `claude`. |
@@ -58,7 +58,7 @@ herdr-app shot /tmp/herdr.png                       # see the window
 
 ![critters](critters/demo.gif)
 
-There are 26 critters. To see them all, numbered, in every state, run `uv run critters/make.py preview <dir>` and open `<dir>/critters.gif`.
+There are 27 critters. To see them all, numbered, in every state, run `uv run critters/make.py preview <dir>` and open `<dir>/critters.gif`.
 Each critter moves in one of a few styles per state, picked by its number, so neighbours in the list move differently.
 
 | State | What it does |
