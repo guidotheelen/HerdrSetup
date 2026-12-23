@@ -34,10 +34,10 @@ const buttonsOf = (m) => (m.options?.length ?? 0) > 1
 const firstSentence = (text) => (text ?? "").split(/(?<=[.!?;:])\s+/)[0].replace(/[.;:]$/, "");
 const UPDATES_SHOWN = 25;
 // The empty inbox: a small fantasy scene, a different one each time it empties.
-// Made by critters/emblem.py (40 x 26 pixels, 4 frames each), which also sets these two.
-const EMBLEM = "sprite/emblem/dc41c708"; // set by critters/emblem.py
-const SCENES = [["keep", "All quiet in the keep"], ["camp", "The camp sleeps by the fire"], ["owl", "Something keeps watch"]]; // set by critters/emblem.py: [name, caption]
-const EMBLEM_W = 40, EMBLEM_H = 26, EMBLEM_FRAMES = 4;
+// Made by critters/emblem.py (40 x 26 pixels, 8 frames each, one per beat: its poses, with the outline breathing), which also sets these two.
+const EMBLEM = "sprite/emblem/fec5705a"; // set by critters/emblem.py
+const SCENES = [["keep", "All quiet in the keep"], ["camp", "The camp sleeps by the fire"], ["owl", "Something keeps watch"], ["flock", "The flock is counted"], ["ship", "Fair winds, nothing to report"], ["mushroom", "Somebody left the kettle on"], ["windmill", "The mill turns by itself"], ["dragon", "Let sleeping dragons lie"]]; // set by critters/emblem.py: [name, caption]
+const EMBLEM_W = 40, EMBLEM_H = 26, EMBLEM_FRAMES = 8;
 const ANSWERS = ["go", "no"]; // for an offer; a card with `answers` (yes/no for a plain question) says its own
 const WAITING = new Set(["done", "idle"]); // its turn is over: not working, no dialog open
 
@@ -109,12 +109,10 @@ export default class Inbox extends View {
     });
     // Only the "5m ago" labels change with time.
     cx.timer.every(60000, (cx) => cx.notify());
-    // Kind plates of unread cards that need you breathe; the rest of the inbox is still.
+    // The tags and the empty inbox's scene breathe on this clock.
     this.beat = new Beat(cx);
-    // The empty inbox's scene and its frames, only while the inbox is empty.
-    this.frame = 0;
+    // The empty inbox's scene; its frames follow the beat, like the tags.
     this.scene = Math.floor(Math.random() * SCENES.length);
-    cx.timer.every(600, (cx) => { if (this.quiet) { this.frame = (this.frame + 1) % EMBLEM_FRAMES; cx.notify(); } });
     // Redraw when a session starts or stops working: its cards hide while it works.
     this.working = "";
     cx.timer.every(1000, (cx) => {
@@ -273,9 +271,10 @@ export default class Inbox extends View {
   emblem(t) {
     const w = EMBLEM_W * 3, h = EMBLEM_H * 3;
     const [name, caption] = SCENES[this.scene];
+    const shown = (this.beat.frame ?? 0) % EMBLEM_FRAMES;
     return v_flex().w_full().items_center().pt(28).pb(12).gap(10)
       .child(div().relative().w(w).h(h).flex_none().children(Array.from({ length: EMBLEM_FRAMES }, (_, k) =>
-        image(`${EMBLEM}/${name}-${k}.png`).absolute().top(0).left(0).w(w).h(h).opacity(k === this.frame ? 1 : 0))))
+        image(`${EMBLEM}/${name}-${k}.png`).absolute().top(0).left(0).w(w).h(h).opacity(k === shown ? 1 : 0))))
       // The game's sentence for an empty inbox, then the scene's own caption.
       .child(rule("INBOX", "EMPTY", { noun: t.foreground, tone: t.done, ground: t.chrome, px: 1, gap: 4 }))
       .child(div().text_size(12.5).text_color(t.muted).child(caption))

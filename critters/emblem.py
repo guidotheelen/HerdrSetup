@@ -8,13 +8,14 @@
     uv run critters/emblem.py <dir>      only a preview sheet and GIF in <dir>
 
 Drawn like the critters: white pixels on a 40 x 26 grid, saved at 6x and shown at 3 pt a pixel,
-so each lands on whole screen pixels. Four frames each, shown 600 ms apart.
+so each lands on whole screen pixels. Four poses each, and over them the outline breathes like
+the camp's tags: eight frames, one per beat of the kit's clock (260 ms).
 
 Art is drawn with these characters; anything else is empty:
-    #  white            +  dim             *  star: white, dim in one frame
-    a  frames 0-1      b  frames 2-3      (a slow two-pose sway, like a banner)
-    x  frames 0, 2     y  frames 1, 3     (a fast flicker, like a flame)
-    0-3  only in that frame                4-7  white, but dark in frame n-4 (a glint passing)
+    #  white            +  dim             *  star: white, dim in one pose
+    a  poses 0-1       b  poses 2-3       (a slow two-pose sway, like a banner)
+    x  poses 0, 2      y  poses 1, 3      (a fast flicker, like a flame)
+    0-3  only in that pose                 4-7  white, but dark in pose n-4 (a glint passing)
 """
 
 import hashlib
@@ -32,7 +33,11 @@ APP = HERE.parent / "herdr-app"
 OUT = APP / "sprite" / "emblem"
 MOD = APP / "mods" / "inbox" / "main.js"
 SCALE = 6  # shown at 3 pt per pixel: 6 screen pixels on Retina
-W, H, FRAMES = 40, 26, 4
+W, H = 40, 26
+POSES = 4  # the poses a scene is drawn in
+WOBBLE = (0, 1, 2, 0, 1, 2, 0, 1)  # each frame's breathing beat; a pose lasts two frames
+FRAMES = len(WOBBLE)
+WOBBLES = 6  # outline pixels that change in a beat
 
 WHITE = (242, 242, 242, 255)
 DIM = (242, 242, 242, 110)
@@ -257,7 +262,7 @@ def owl(c: Canvas) -> None:
     ]
     c.art(11, 1, shape)
     # Round black eyes, the same shape, each with a glimmer at the same spot; a slow blink
-    # to a black line in frame 3. A small grey beak below them.
+    # to a black line in pose 3. A small grey beak below them.
     for ex, rows in ((14, [".###.", "#####", "#####", ".###."]), (21, [".###.", "#####", "#####", ".###."])):
         if c.i == 3:
             rows = [".....", ".....", "#####", "....."]
@@ -280,19 +285,253 @@ def owl(c: Canvas) -> None:
                 c.put(x, y, DIM)
 
 
+def cut(c: Canvas, pts) -> None:
+    """Empties the pixels around pts, so what is drawn there next stands off what is behind it."""
+    for x, y in pts:
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                c.put(x + dx, y + dy, (0, 0, 0, 0))
+
+
+def sky(c: Canvas, *stars: tuple[int, int]) -> None:
+    for x, y in stars:
+        c.art(x, y, ["*"])
+
+
+def flock(c: Canvas) -> None:
+    sky(c, (4, 2), (13, 1), (20, 4), (26, 1), (9, 5), (38, 13))
+    c.art(30, 1, ["..####..", "....###.", ".....###", ".....###", ".....###", "....###.", "..####.."])
+    c.art(3, 9, [  # a ewe, her face set off by a dark line
+        ".....###.###........",
+        "...###########......",
+        "..#############.....",
+        ".#############......",
+        ".############.####..",
+        "############.######.",
+        "############.###.###",
+        "############.#######",
+        ".############.#####.",
+        ".#############.###..",
+        "..#############.....",
+        "...###########......",
+        "....##.....##.......",
+        "....##.....##.......",
+        "....##.....##.......",
+    ])
+    c.art(1, 15, [  # her lamb, facing her, its tail wagging
+        "....##.##......",
+        "..########.....",
+        "a#########.##..",
+        "b########.####.",
+        ".########.##.##",
+        ".########.#####",
+        ".#########.##..",
+        "..#######......",
+        "...#...#.......",
+    ], flip=True)
+    c.art(0, 24, ["#" * W, "..++......+.....++.......+......++....+."])
+    c.art(0, 22, ["#.#", ".#."])
+    c.art(21, 22, ["#.#", ".#."])
+
+
+def ship(c: Canvas) -> None:
+    sky(c, (2, 3), (5, 8), (33, 2), (37, 6), (29, 5), (35, 11), (1, 13))
+    c.art(8, 0, [  # two masts, their pennants stirring, full sails
+        "........###a............",
+        "........##b.....##a.....",
+        "........#.......#b......",
+        "....########....#.......",
+        "...##########.######....",
+        "...##########.#######...",
+        "...##########.#######...",
+        "....########..######....",
+        "........#.......#.......",
+        "..###########.#######...",
+        ".############.########..",
+        ".############.########..",
+        ".############.########..",
+        "..##########..#######...",
+        "........#.......#.......",
+        "##......#.......#....###",
+        "####....#.......#..####.",
+        "#######################.",
+        ".#####################..",
+        ".###.###.###.###.####...",
+        "..##################....",
+        "...################.....",
+    ])
+    for y, off, way, tone in ((22, 0, 1, WHITE), (23, 4, -1, DIM), (25, 2, 1, DIM)):  # the swell
+        for x in range(W):
+            if (x + off + way * 2 * c.i) % 8 < 4 and not (y == 22 and 11 <= x <= 26):
+                c.put(x, y, tone)
+    c.art(0, 24, ["#" * W])
+
+
+def mushroom(c: Canvas) -> None:
+    sky(c, (3, 4), (8, 1), (34, 2), (37, 8), (31, 6), (5, 10))
+    c.art(24, 0, ["..0.1.", ".3.0..", "..2.3.", "..1.2."])  # smoke from the chimney
+    c.art(9, 3, [  # the cap, spotted, with a chimney
+        "................##....",
+        ".......########.##....",
+        ".....#############....",
+        "...######..########...",
+        "..######....########..",
+        ".#######....#########.",
+        ".##..####..#####..###.",
+        "##....#########....###",
+        "##....#########....###",
+        "###..####..#####..####",
+        "########....##########",
+        ".########..##########.",
+        "...++++++++++++++++...",
+        ".....############.....",
+        ".....#####...####.....",
+        ".....#.##.....###.....",
+        "....#...#.....####....",
+        "....#...#.....####....",
+        "....#####...+.####....",
+        "....#####.....####....",
+        "....#####.....####....",
+    ])
+    c.art(1, 17, [".####.", "##.###", "###.##", "######", "..##..", "..##..", "..##.."])
+    c.art(33, 19, [".###.", "##.##", "#####", "..#..", "..#.."])
+    c.art(0, 24, ["#" * W, ".+...+....+....+.+.+...+....+...+....+.."])
+
+
+def windmill(c: Canvas) -> None:
+    sky(c, (2, 2), (6, 7), (33, 1), (37, 5), (31, 9), (3, 13))
+    c.art(11, 10, [  # the tower, up to the hub
+        "....##########....",
+        "...############...",
+        "...############...",
+        "...############...",
+        "..##############..",
+        "..##############..",
+        "..##.########.##..",
+        "..##.########.##..",
+        ".################.",
+        ".######....######.",
+        ".#####......#####.",
+        "######......######",
+        "######......######",
+        "######......######",
+    ])
+    # The sails, upright and then aslant: one arm, turned four times about the hub.
+    arm = [(r, 0) for r in range(9)] + [(r, 1) for r in range(3, 9)]
+    if c.i >= 2:
+        arm = [(r, r) for r in range(7)] + [(r + 1, r) for r in range(2, 7)]
+    pts = [p for x, y in arm for p in ((x, y), (-y, x), (-x, -y), (y, -x))]
+    pts = [(20 + x, 9 + y) for x, y in pts]
+    cut(c, pts)
+    for x, y in pts:
+        c.put(x, y, WHITE)
+    c.art(0, 20, ["#.#.#.#.#.", "##########", "#.#.#.#.#.", "#.#.#.#.#."])
+    c.art(31, 20, ["a.a.a.a.a", ".b.b.b.b.", "#.#.#.#.#", "#########"])  # wheat, swaying
+    c.art(0, 24, ["#" * W, "...+....+......+...+.....+....+....+...."])
+
+
+def dragon(c: Canvas) -> None:
+    sky(c, (12, 1), (7, 4), (36, 2), (31, 1), (38, 9))
+    c.art(0, 5, ["..3..", ".2...", "..1..", ".0..."])  # its breath, going up
+    c.art(13, 2, [  # curled up asleep: a ridged back, a wing folded over it, the tail round its side
+        ".........#...............",
+        ".........##..............",
+        ".........###...#.........",
+        "........######.##........",
+        ".......###########.......",
+        "....#.#############......",
+        "...##.##############.....",
+        "..###.###############....",
+        ".####.####.####.#####....",
+        ".####.###...##...###.##..",
+        "######.#..#.#..#..#.####.",
+        "########.###.####.######.",
+        "########################.",
+        "####################...##",
+        "##################..#.###",
+        "#################.######.",
+        "################.######..",
+    ])
+    head = [
+        "..........#...#...",
+        "..........##..##..",
+        "..........#######.",
+        ".........#########",
+        ".##.....###...####",
+        "##################",
+        "#.################",
+        "##################",
+        ".#.#.#.#.#########",
+        ".################.",
+        "..#############...",
+    ]
+    cut(c, [(2 + x, 8 + y) for y, r in enumerate(head) for x, ch in enumerate(r) if ch == "#"])
+    c.art(2, 8, head)
+    c.art(0, 19, [  # the hoard, a glint passing over it
+        "......++.+0+.+++++.+..............+.....",
+        "....+++1++++.++2+++.++++.+++3++.++++....",
+        "..++0++.++++++.++++1+++.+++++.++0++++...",
+        ".++++++3++.+++++2++++++.++1+++++.++++3+.",
+        "+++.++++++1+++.+++++0++++++.+++2+++.++++",
+        "++2+++.+++++++3+++.+++++1+++++.++++0+++.",
+        "++++++++++++++++++++++++++++++++++++++++",
+    ])
+
+
 SCENES = [
     ("keep", "All quiet in the keep", keep),
     ("camp", "The camp sleeps by the fire", camp),
     ("owl", "Something keeps watch", owl),
+    ("flock", "The flock is counted", flock),
+    ("ship", "Fair winds, nothing to report", ship),
+    ("mushroom", "Somebody left the kettle on", mushroom),
+    ("windmill", "The mill turns by itself", windmill),
+    ("dragon", "Let sleeping dragons lie", dragon),
 ]
+
+
+def wobble(img: Image.Image, beat: int, seed: str) -> None:
+    """The kit's breathing (boil() in herdr-app/kit/pixel.js) for a scene: in beats 1 and 2 a few
+    outline pixels change, a corner rounding off or a notch filling in. Stars, thin lines and
+    everything inside a shape stay put. Pixels are picked by a hash of their place, so the same
+    ones change in every pose."""
+    if beat == 0:
+        return
+    white = {(x, y) for x in range(W) for y in range(H) if img.getpixel((x, y)) == WHITE}
+    empty = {(x, y) for x in range(-1, W + 1) for y in range(-1, H + 1)
+             if not (0 <= x < W and 0 <= y < H and img.getpixel((x, y))[3])}
+    outside, todo = set(), [(-1, -1)]
+    while todo:
+        x, y = todo.pop()
+        if (x, y) in empty and (x, y) not in outside:
+            outside.add((x, y))
+            todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    spots = []
+    for x in range(W):
+        for y in range(H - 2):  # the ground stays level
+            for ax, ay in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                out, held = {(x + ax, y), (x, y + ay)}, {(x - ax, y), (x, y - ay), (x - ax, y - ay)}
+                if (x, y) in white and out <= outside and held <= white:
+                    spots.append((x, y, (0, 0, 0, 0)))
+                elif (x, y) in outside and out | {(x + ax, y + ay)} <= white:
+                    spots.append((x, y, WHITE))
+    spots.sort(key=lambda s: hashlib.sha1(f"{seed}:{beat}:{s[0]}:{s[1]}".encode()).digest())
+    taken = []
+    for x, y, tone in spots:
+        if len(taken) == WOBBLES:
+            break
+        if all(abs(x - u) + abs(y - v) > 5 for u, v in taken):  # spread over the picture
+            taken.append((x, y))
+            img.putpixel((x, y), tone)
 
 
 def frames(draw, k: int) -> list[Image.Image]:
     """The scene's frames at k screen pixels a grid pixel."""
     out = []
     for i in range(FRAMES):
-        c = Canvas(i)
+        c = Canvas(i * POSES // FRAMES)
         draw(c)
+        wobble(c.img, WOBBLE[i], draw.__name__)
         img = c.img.resize((W * k, H * k), Image.NEAREST)
         for x, y, w, h, tone in c.fine:
             ImageDraw.Draw(img).rectangle((x * k, y * k, (x + w) * k - 1, (y + h) * k - 1), fill=tone)
@@ -314,7 +553,7 @@ def preview(dest: Path) -> None:
             sheet.alpha_composite(frames(draw, k)[i], (x + 12, y + pad))
             d.text((x + 12, y + 8), f"{n + 1}  {caption}", fill=(200, 200, 200, 255))
         sheets.append(sheet.convert("RGB"))
-    sheets[0].save(dest / "emblems.gif", save_all=True, append_images=sheets[1:], duration=600, loop=0)
+    sheets[0].save(dest / "emblems.gif", save_all=True, append_images=sheets[1:], duration=260, loop=0)
     sheets[0].save(dest / "emblems-0.png")
     print(f"preview -> {dest}")
 
