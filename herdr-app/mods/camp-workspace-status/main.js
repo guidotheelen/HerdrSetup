@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, watchFolder } from "herdr";
-import { title, state, count, meter as cells, quiet } from "./kit/ui.js";
+import { title, state, count, meter as cells, quiet, Beat } from "./kit/ui.js";
 
 function formatShortcut(keys, mac) {
   const labels = mac
@@ -60,6 +60,7 @@ function until(at) {
 export default class WorkspaceStatus extends View {
   // The plan's usage, kept by the Claude Code status line (claude/usage.sh).
   init(_props, cx) {
+    this.tick = new Beat(cx); // the blocks breathe
     this.dir = `${home()}/.herdr/usage`;
     this.usage = null;
     cx.spawn(async (cx) => {

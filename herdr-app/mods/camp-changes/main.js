@@ -4,7 +4,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
-import { title, count, button, trail, shade, selected, gitState, rule } from "./kit/ui.js";
+import { title, count, button, trail, shade, selected, gitState, rule, Beat } from "./kit/ui.js";
 
 
 
@@ -96,6 +96,7 @@ function diffRows(lines) {
 
 export default class Changes extends View {
   init(_props, cx) {
+    this.tick = new Beat(cx); // the blocks breathe
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.handle = cx.focus_handle();
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {

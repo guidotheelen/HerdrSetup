@@ -5,7 +5,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
-import { title, trail, gitState, rule } from "./kit/ui.js";
+import { title, trail, gitState, rule, Beat } from "./kit/ui.js";
 
 
 
@@ -91,6 +91,7 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
+    this.tick = new Beat(cx); // the blocks breathe
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.refresh(cx);

@@ -110,7 +110,7 @@ export default class Inbox extends View {
     // Only the "5m ago" labels change with time.
     cx.timer.every(60000, (cx) => cx.notify());
     // Kind plates of unread cards that need you breathe; the rest of the inbox is still.
-    this.beat = new Beat(cx, () => (this.messages ?? []).some((m) => !m.read && kindOf(m).needs));
+    this.beat = new Beat(cx);
     // The empty inbox's scene and its frames, only while the inbox is empty.
     this.frame = 0;
     this.scene = Math.floor(Math.random() * SCENES.length);
@@ -238,7 +238,7 @@ export default class Inbox extends View {
       .child(h_flex().gap(5).items_center()
         .child(div().min_w(0).truncate().text_color(m.read ? t.muted : t.foreground).when(!m.read, (el) => el.font_semibold()).child(who))
         .child(div().flex_none().child(verb(k.label === "Blocked" || k.label === "Done" ? "IS" : "HAS", { color: m.read ? t.muted : t.foreground, ground: t.chrome, px: 1 })))
-        .child(div().flex_none().child(state(k.label, { tone: m.read && !k.needs ? quiet(color, t.chrome) : color, beat: !m.read && k.needs ? this.beat.frame : null, px: 1 })))
+        .child(div().flex_none().child(state(k.label, { tone: m.read && !k.needs ? quiet(color, t.chrome) : color, beat: this.beat.frame, px: 1 })))
         .child(div().flex_1())
         .when(!hovered, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(m.at))))
         .when(hovered, (el) => el.child(div().id(`x-${m.id}`).flex_none().px(3).text_size(13).text_color(t.dim).cursor_pointer()

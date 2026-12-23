@@ -110,7 +110,10 @@ const asText = (word, color) => div().flex_none().text_size(11).font_semibold().
  * A state as a block: a plate tinted `tone`, the letters cut out so the ground shows through.
  * Pass `beat` to let it breathe. A word without drawn sprites (words.js) shows as bold text.
  */
-export function state(word, { tone, beat = null, px = PX } = {}) {
+export function state(word, { tone, beat, px = PX } = {}) {
+  // Every block breathes on the camp's clock (null when Motion is off or the window is hidden);
+  // pass beat: null to keep one still. Its view must redraw once a beat: give it a Beat.
+  if (beat === undefined) beat = beatFrame();
   const base = `word-${wordSlug(word)}`;
   return MANIFEST[base] ? frames(base, { color: tone, beat, px }) : asText(word, tone);
 }
@@ -122,13 +125,13 @@ export function title(word, { color, beat = null, px = PX } = {}) {
 }
 
 /** A rule, the game's sentence: a thing, IS, and a state. IS is the noun's colour, a little quiet. */
-export function rule(thing, what, { noun, tone, ground = "#000000", beat = null, px = PX, gap = 8, op = "IS", and = null } = {}) {
+export function rule(thing, what, { noun, tone, ground = "#000000", beat, px = PX, gap = 8, op = "IS", and = null } = {}) {
   // `op`: IS or HAS. `and`: a second state, { word, tone }, joined with AND (HERDR IS YOU AND WIN).
   return div().flex().flex_row().items_center().gap(gap).flex_none()
     .child(title(thing, { color: noun, px }))
     .child(verb(op, { color: noun, ground, px }))
     .child(state(what, { tone, beat, px }))
-    .when(Boolean(and), (el) => el.child(verb("AND", { color: noun, ground, px })).child(state(and.word, { tone: and.tone, px })));
+    .when(Boolean(and), (el) => el.child(verb("AND", { color: noun, ground, px })).child(state(and.word, { tone: and.tone, beat, px })));
 }
 
 /** A rule's joining word (IS, HAS, AND) in the noun's colour gone quiet, for a sentence whose noun is a name in plain text. */

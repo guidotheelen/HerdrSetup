@@ -5,11 +5,15 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, run, theme } from "herdr";
-import { state, button, shade, framed } from "./kit/ui.js";
+import { state, button, shade, framed, Beat } from "./kit/ui.js";
 
 const LEVEL = { error: ["ERROR", "blocked"], warning: ["WARNING", "working"], success: ["DONE", "done"], info: ["INFO", "accent"] };
 
 export default class Toast extends View {
+  init(_props, cx) {
+    this.tick = new Beat(cx); // the level block breathes
+  }
+
   render() {
     const t = theme();
     const p = props() ?? {};

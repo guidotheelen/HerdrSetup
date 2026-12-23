@@ -1,7 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, props, window, shared, setShared, updates, layout } from "herdr";
-import { rule } from "./kit/ui.js";
+import { rule, Beat } from "./kit/ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -25,6 +25,10 @@ function toggleSidebar() {
 }
 
 export default class WorkspaceChrome extends View {
+  init(_props, cx) {
+    this.tick = new Beat(cx); // HERDR IS YOU breathes
+  }
+
   button(id, label, action) {
     const t = theme();
     return div().id(id).size(26).flex_none().flex().items_center().justify_center().text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))

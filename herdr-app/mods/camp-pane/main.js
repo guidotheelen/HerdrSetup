@@ -40,7 +40,7 @@ export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
     // Only a pane whose agent is alive (working, or waiting for you) breathes.
-    this.beat = new Beat(cx, () => ["working", "blocked"].includes(this.me()?.status));
+    this.beat = new Beat(cx);
   }
 
   me() {
@@ -90,7 +90,7 @@ export default class Pane extends View {
       // The pane says what it is as a rule: "Claude Code IS WORKING"; the pane you are in, when
       // nothing else is going on, IS YOU, like the brand's HERDR IS YOU.
       .when(Boolean(word), el => el.child(verb("IS", { color: t.foreground, ground: t.background, px: 1 }))
-        .child(state(word[0], { tone: word[1], beat: word[2] ? this.beat.frame : null, px: 1 })))
+        .child(state(word[0], { tone: word[1], beat: this.beat.frame, px: 1 })))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))

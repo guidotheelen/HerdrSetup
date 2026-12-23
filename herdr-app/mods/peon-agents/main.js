@@ -3,7 +3,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, exec, checking, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
-import { state as block, title as heading, count, ground, meadow, trail, quiet, selected, motion, beatFrame } from "./kit/ui.js";
+import { state as block, title as heading, count, ground, meadow, trail, quiet, selected, motion, beatFrame, Beat } from "./kit/ui.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -174,6 +174,8 @@ export default class Agents extends View {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => cx.notify());
+    // The blocks breathe: redraw once a beat (only while Motion is on and the window shows).
+    this.tick = new Beat(cx);
     // The critters' clock: 10 frames a second while one moves, 5 while all are idle.
     this.frame = 0;
     cx.timer.every(100, (cx) => {
@@ -559,7 +561,7 @@ export default class Agents extends View {
         })
         // A state is one of the board's words, a block; a space keeps its own name as text.
         .child(byPriority
-          ? block(g.label, { tone: t[g.status] ?? quiet(t.muted, t.chrome, 0.4), beat: ALIVE.has(g.status) ? this.beat() : null })
+          ? block(g.label, { tone: t[g.status] ?? quiet(t.muted, t.chrome, 0.4), beat: this.beat() })
           : div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
         .when(byPriority || !open, (el) => el.child(count(g.members.length, { color: t.dim })))
         .child(div().flex_1())
